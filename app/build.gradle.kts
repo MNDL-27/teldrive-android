@@ -26,8 +26,8 @@ android {
     }
 
     composeOptions {
-        // Kotlin 1.9.24 pairing per developer.android.com/jetpack/androidx/releases/compose-kotlin
-        kotlinCompilerExtensionVersion = "1.6.10"
+        // Compose-Kotlin map: compiler 1.5.14 <-> Kotlin 1.9.24
+        kotlinCompilerExtensionVersion = "1.5.14"
     }
 }
 
