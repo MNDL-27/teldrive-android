@@ -1,0 +1,37 @@
+# Kotlin
+*.kmap
+*.kpt
+*.tasty
+*.klib
+
+# Java
+*.class
+*.jar
+*.war
+*.ear
+*.zip
+*.tar
+*.tar.gz
+*.apk
+
+# Android
+*.iml
+.gradle
+/local.properties
+.idea
+.DS_Store
+build/
+captures/
+lint-results-*.xml
+
+# Keystore (never commit)
+*.jks
+*.keystore
+
+# IDE
+.project
+.classpath
+.settings/
+
+# OS
+Thumbs.db

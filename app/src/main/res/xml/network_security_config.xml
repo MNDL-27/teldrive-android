@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow plain HTTP to the teldrive API (LAN IP or your cloudflared tunnel). -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
