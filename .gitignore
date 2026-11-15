@@ -1,3 +1,11 @@
+# Gradle files
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local properties (sdk path, signing, etc.)
+/local.properties
+
 # Kotlin
 *.kmap
 *.kpt
@@ -6,21 +14,16 @@
 
 # Java
 *.class
-*.jar
 *.war
 *.ear
 *.zip
 *.tar
 *.tar.gz
 *.apk
+*.ap_
 
 # Android
 *.iml
-.gradle
-/local.properties
-.idea
-.DS_Store
-build/
 captures/
 lint-results-*.xml
 
@@ -34,4 +37,5 @@ lint-results-*.xml
 .settings/
 
 # OS
+.DS_Store
 Thumbs.db
