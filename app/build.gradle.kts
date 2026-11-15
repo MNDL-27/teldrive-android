@@ -36,7 +36,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
 
     // Secure token storage
-    implementation("androidx.security:security-crypto:1.1.0-beta06")
+    implementation("androidx.security:security-crypto:1.1.0")
 
     // Lifecycle
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
