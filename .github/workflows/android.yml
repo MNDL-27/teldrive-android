@@ -24,11 +24,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Skip 'tools' (removed in cmdline-tools 16+); we only need build-tools + platform.
+          packages: ''
 
-      - name: Accept licenses
-        run: yes | sdkmanager --licenses || true
-
-      - name: Install build tooling
+      - name: Install platform + build tools
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Fix wrapper permissions
