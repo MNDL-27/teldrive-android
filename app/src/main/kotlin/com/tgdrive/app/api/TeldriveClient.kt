@@ -79,7 +79,7 @@ class TeldriveClient(
     fun startUpload(uploadId: String, fileName: String): Result {
         val token = getToken() ?: return Result.Error("no token")
         val url = baseUrl + "/uploads/$uploadId?fileName=$fileName&partNo=1&partName=$uploadId"
-        val body = RequestBody.create(MediaType.parse("application/octet-stream"), byteArrayOf())
+        val body = RequestBody.create("application/octet-stream".toMediaType(), byteArrayOf())
         val req = Request.Builder()
             .url(url)
             .put(body)
