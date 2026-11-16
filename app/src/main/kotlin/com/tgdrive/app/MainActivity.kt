@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
                         })
                     }
                     else -> {
-                        OnboardingScreen(context = this@MainActivity)
+                        OnboardingScreen(context = this@MainActivity) {}
                     }
                 }
             }
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable
 fun FilesScreen(client: TeldriveClient, json: Json, onLogout: () -> Unit) {
     var files by remember { mutableStateOf<List<com.tgdrive.app.data.TeldriveFile>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
