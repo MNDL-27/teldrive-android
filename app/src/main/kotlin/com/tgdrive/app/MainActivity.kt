@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import com.tgdrive.app.api.TeldriveClient
 import com.tgdrive.app.auth.QrLoginScreen
 import com.tgdrive.app.auth.TokenStore
-import com.tgdrive.app.data.TeldriveFile
 import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity() {
@@ -78,6 +77,80 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> {
                         OnboardingScreen(context = this@MainActivity)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun FilesScreen(client: TeldriveClient, json: Json, onLogout: () -> Unit) {
+    var files by remember { mutableStateOf<List<com.tgdrive.app.data.TeldriveFile>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        when (val r = client.listFiles(parentId = "0", path = "/")) {
+            is TeldriveClient.Result.Ok -> {
+                runCatching {
+                    json.decodeFromString<com.tgdrive.app.data.TeldriveFilePage>(r.body).items
+                }.onSuccess { files = it }
+                    .onFailure { error = "parse: ${it.message}" }
+                loading = false
+            }
+            TeldriveClient.Result.Unauthorized -> {
+                error = "Session expired — log in again."
+                loading = false
+            }
+            is TeldriveClient.Result.Error -> {
+                error = r.message
+                loading = false
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Teldrive") },
+                actions = { TextButton(onClick = onLogout) { Text("Log out") } },
+            )
+        },
+    ) { padding ->
+        Column(modifier = Modifier.padding(padding)) {
+            when {
+                loading -> Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) { CircularProgressIndicator() }
+
+                error != null -> Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(error ?: "", color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = onLogout) { Text("Log out / Re-login") }
+                }
+
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    items(files) { f ->
+                        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(f.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "• ${f.size / 1024 / 1024} MB",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
