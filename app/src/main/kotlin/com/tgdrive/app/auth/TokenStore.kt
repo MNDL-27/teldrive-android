@@ -17,7 +17,7 @@ class TokenStore(context: Context) {
         MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build(),
-        EncryptedSharedPreferences.PrefFileEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
 
