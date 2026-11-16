@@ -50,4 +50,7 @@ dependencies {
 
     // Lifecycle
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+
+    // QR code generation for the Telegram sign-in QR (matches teldrive's QR tab)
+    implementation("com.google.zxing:core:3.5.3")
 }
