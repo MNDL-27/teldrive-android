@@ -1,0 +1,85 @@
+# Roadmap: Teldrive Android
+
+## Overview
+
+Four-day MVP-0 vertical slice for a FOSS native Android client targeting Teldrive v2.0.x. The milestone delivers setup → auth → browse → download on a single server, then defers browsing polish, background transfers, and multi-profile/LAN/TOFU/proxy features to later milestones.
+
+## v0.2.0 — MVP-0 Vertical Slice
+
+**Status:** In Progress
+**Milestone Goal:** Deliver a credible, end-to-end single-server Android client: configure a Teldrive v2.0.14+ server, authenticate via QR/Telegram deep link or API key, browse nested folders with cursor pagination, and download a file to Android Downloads.
+
+### Phase 1: Toolchain, OpenAPI Contract & CI
+
+**Goal:** Establish a reproducible Android toolchain, vendor the Teldrive v2.0.14 OpenAPI contract, generate a Retrofit + kotlinx.serialization client, and add CI gates so every later phase builds on a verified foundation.
+**Requirements**: TOOL-01, ARCH-01
+**Depends on:** Nothing
+**Success Criteria**:
+  1. `./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug` passes locally and in CI on JDK 17 with no AGP/Kotlin plugin warnings.
+  2. Generated Retrofit interfaces and `@Serializable` DTOs compile under `app/build/generated/openapi` and are isolated from feature/UI code.
+  3. The app launches to the setup screen on an emulator/device through a thin Navigation 3 host and `AppContainer`.
+  4. Every dependency pin is verified against official release sources; any fallback pin is documented.
+**Plans**: TBD
+
+Plans:
+- [ ] 01-01: Verify toolchain and dependency matrix against official sources
+- [ ] 01-02: Vendor Teldrive v2.0.14 OpenAPI spec and configure codegen
+- [ ] 01-03: Scaffold app container, thin Nav3 host, and CI workflow
+
+### Phase 2: Storage, Session Gate & Server Setup
+
+**Goal:** Replace the prototype's storage and state with DataStore-backed profile storage, Tink-encrypted credentials, a reactive `SessionManager`, and a server setup screen with URL normalization and version probing.
+**Requirements**: SETUP-01, SETUP-02, ARCH-02
+**Depends on:** Phase 1
+**Success Criteria**:
+  1. User can enter a LAN HTTP or remote HTTPS Teldrive URL; the app normalizes it, probes `/api/version`, and warns on incompatible or cleartext remote endpoints.
+  2. The server profile persists across process death and the app routes via `SessionState` to Setup, Login, or Files.
+  3. Credentials are stored through DataStore + Tink AEAD keyed by `profileId`; `EncryptedSharedPreferences` is absent.
+  4. A `401` clears only the tagged profile credential and flips `SessionManager` to `NeedsAuth` while retaining the saved server URL.
+**Plans**: TBD
+
+Plans:
+- [ ] 02-01: Implement ProfileStore, CredentialStore, and SessionManager
+- [ ] 02-02: Implement DynamicBaseUrlInterceptor and AuthInterceptor
+- [ ] 02-03: Build server setup screen with URL normalization and version probe
+
+### Phase 3: Authentication Flow
+
+**Goal:** Implement OkHttp WebSocket QR login with a Telegram deep link, plus an API key/JWT fallback, persisting credentials securely and routing to the file browser on success.
+**Requirements**: AUTH-01, AUTH-02, AUTH-03
+**Depends on:** Phase 2
+**Success Criteria**:
+  1. MockWebServer test drives `Connecting → QrReady(deepLink) → Authenticated(token)` over both `ws://` and `wss://`, and surfaces unexpected-close errors cleanly.
+  2. On device, signing in via **Open in Telegram** or API key persists the encrypted credential and routes to the root folder.
+  3. A `401` during or after login triggers re-auth without losing the saved server profile.
+**Plans**: TBD
+
+Plans:
+- [ ] 03-01: Implement AuthWebSocketClient with callbackFlow and QR parsing
+- [ ] 03-02: Build LoginScreen and LoginViewModel with QR, Telegram, and API key paths
+- [ ] 03-03: Wire credential persistence and post-auth navigation
+
+### Phase 4: Folder Browsing, Downloads & E2E
+
+**Goal:** Deliver the end-to-end MVP-0 loop: browse root and nested folders with opaque cursor pagination, download files to MediaStore, open/share them, and verify session persistence and sign-out.
+**Requirements**: FILES-01, FILES-02, FILES-03, SESSION-01
+**Depends on:** Phase 3
+**Success Criteria**:
+  1. MockWebServer test confirms `FileRepository` paginates two or more cursor pages with zero duplicate items and keeps generated DTOs inside `data/`.
+  2. On device: fresh install → server URL → sign in via Telegram or API key → drill into nested folders → navigate back → download a file → open/share it.
+  3. Kill and relaunch keeps the session; revoking the session routes back to Login; sign out clears credentials while change-server resets the profile.
+  4. Downloads work on API 26–28 via the documented fallback, or `minSdk` is explicitly raised.
+**Plans**: TBD
+
+Plans:
+- [ ] 04-01: Implement domain models, mappers, and cursor-paginated FileRepository
+- [ ] 04-02: Implement StreamDownloader with MediaStore/FileProvider integration
+- [ ] 04-03: Build FilesScreen/FilesViewModel with drill-down, pagination, refresh, and download
+- [ ] 04-04: Run the MVP-0 device E2E and session-persistence checks
+
+## Future Milestones (Post-MVP-0)
+
+- **v0.3.0 — Browsing Polish & File Mutations:** search, sort, category filters, create folder, rename, move, delete, details sheet, Coil thumbnails/preview, settings.
+- **v0.4.0 — Background Transfers & Share Sheet:** WorkManager chunked uploads/downloads, foreground notifications, transfers screen, channel picker, `ACTION_SEND` intake.
+- **v0.5.0 — Multi-Profile, LAN/Remote, TOFU & Proxy Headers:** profile switcher, `ConnectivityManager` failover, per-endpoint TOFU/custom CA, proxy headers, scoped 401 isolation, cache keys.
+- **v1.0.0 — Release Hardening & Deep Android Integration:** signed R8 release, F-Droid/Obtainium metadata, OpenAPI drift workflow, Media3 streaming, Room cache, shares, DocumentsProvider, scheduled backup, app lock.

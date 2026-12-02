@@ -1,0 +1,112 @@
+# Requirements: Teldrive Android
+
+**Defined:** 2026-12-02
+**Core Value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
+
+## v0.2.0 Requirements (MVP-0)
+
+Requirements for the four-day MVP-0 vertical slice. Each maps to a roadmap phase.
+
+### Toolchain & Architecture
+
+- [ ] **TOOL-01**: Build/CI pipeline runs OpenAPI generation, formatting, lint, unit tests, and a debug APK on JDK 17.
+- [ ] **ARCH-01**: OpenAPI-generated DTOs are isolated under `data/` and mapped into immutable domain models; feature/UI code never imports generated classes.
+- [ ] **ARCH-02**: Credentials are stored via DataStore + Tink AEAD keyed by `profileId`; `EncryptedSharedPreferences` is not used.
+
+### Setup & Session
+
+- [ ] **SETUP-01**: User can add a Teldrive server with normalized URL input, a `/api/version` compatibility probe, and warnings for incompatible versions or cleartext remote HTTP.
+- [ ] **SETUP-02**: The server profile persists across app restarts and process death.
+- [ ] **SESSION-01**: Session persists across app restart; sign-out clears credentials; change-server resets the saved profile.
+
+### Authentication
+
+- [ ] **AUTH-01**: User can sign in by scanning a QR code or opening a `tg://login` deep link in Telegram, over both `ws://` and `wss://`.
+- [ ] **AUTH-02**: User can sign in directly with an `X-Api-Key` or Bearer JWT.
+- [ ] **AUTH-03**: A `401` clears only the tagged profile's credential and returns the UI to sign-in while preserving the server profile.
+
+### Files & Downloads
+
+- [ ] **FILES-01**: User can browse root and nested folders with breadcrumbs and back navigation.
+- [ ] **FILES-02**: File listings support opaque cursor pagination and pull-to-refresh without duplicate items.
+- [ ] **FILES-03**: User can download a file to Android Downloads and open/share it via `FileProvider`.
+
+## Future Requirements (v0.3.0+)
+
+Deferred from MVP-0 but captured so they are not lost.
+
+### Browsing Polish & Mutations
+
+- **FILES-04**: Debounced search, sort controls (natural name, date, size), and multi-select category filter chips.
+- **FILES-05**: Create folder, rename, move, and delete with confirmation.
+- **FILES-06**: File details bottom sheet (MIME type, exact size, encryption status, updated timestamp, storage channel).
+- **FILES-07**: Coil 3 authenticated thumbnails and full-screen zoomable image preview with URL-independent cache keys.
+- **SETTINGS-01**: Settings screen with server version, active route, theme/dynamic color, cache clearing, and sign-out.
+
+### Background Transfers & Share Sheet
+
+- **TRANSFER-01**: WorkManager foreground chunked uploads from `ContentResolver` URIs with flat heap usage.
+- **TRANSFER-02**: WorkManager downloads with progress notifications, cancellation, and open/share actions.
+- **TRANSFER-03**: Transfers screen backed by WorkManager state across all profiles.
+- **TRANSFER-04**: Android Share Sheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) intake with destination picker.
+- **TRANSFER-05**: Upload channel guard and default Telegram channel picker via `/users/channels`.
+
+### Multi-Profile, LAN/Remote & Security
+
+- **PROFILE-01**: Multiple saved profiles with a switcher and profile editor.
+- **ROUTE-01**: Automatic LAN/remote failover via `ConnectivityManager` and a 1.5s LAN probe.
+- **TLS-01**: Per-endpoint TOFU certificate pinning and custom PEM CA support.
+- **PROXY-01**: Per-endpoint custom reverse-proxy headers with secret redaction and `Authorization` collision warnings.
+- **AUTH-04**: Request-tagged `ProfileRequestTag(profileId)` so a stale 401 from Profile A never logs out Profile B.
+
+### Release & Deep Integration
+
+- **RELEASE-01**: Signed R8 release workflow with `SHA256SUMS.txt`, Obtainium APK naming, and F-Droid metadata.
+- **RELEASE-02**: Weekly upstream OpenAPI drift-check workflow.
+- **MEDIA-01**: Media3 video/audio streaming with `Range` requests and track selection.
+- **CACHE-01**: Room offline directory cache keyed by `(profileId, fileId)`.
+- **SHARE-01**: Public share-link creation, expiration/password configuration, and revocation.
+- **SAF-01**: Android `DocumentsProvider` integration.
+- **BACKUP-01**: Scheduled background folder/camera backup with Wi-Fi and charging constraints.
+- **LOCK-01**: Optional biometric/device-credential app lock.
+
+## Out of Scope
+
+Explicitly excluded from the project.
+
+| Feature | Reason |
+|---------|--------|
+| Teldrive v1.8.3 compatibility | Superseded by v2.0.x; maintaining both contracts doubles API and auth surface. |
+| Google Play Services, Firebase, proprietary analytics | Violates the FOSS/F-Droid distribution goal. |
+| `EncryptedSharedPreferences` | Deprecated for this use; DataStore + Tink is the chosen path. |
+| Global trust-all SSL or disabled hostname verification | Security regression; custom trust must be per endpoint and explicitly approved. |
+| Location permission for LAN detection | Use `ConnectivityManager` + timed LAN probing; no location permission. |
+| Multi-profile UI, LAN/remote failover, TOFU, proxy headers in MVP-0 | Deferred to v0.5.0 to protect the four-day vertical slice. |
+| WorkManager chunked uploads in MVP-0 | Deferred to v0.4.0; uploads are not part of the first end-to-end slice. |
+| Media streaming, offline cache, shares, DocumentsProvider in MVP-0 | Deferred to v1.0.0. |
+
+## Traceability
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| TOOL-01 | Phase 1 | Pending |
+| ARCH-01 | Phase 1 | Pending |
+| SETUP-01 | Phase 2 | Pending |
+| SETUP-02 | Phase 2 | Pending |
+| ARCH-02 | Phase 2 | Pending |
+| AUTH-01 | Phase 3 | Pending |
+| AUTH-02 | Phase 3 | Pending |
+| AUTH-03 | Phase 3 | Pending |
+| FILES-01 | Phase 4 | Pending |
+| FILES-02 | Phase 4 | Pending |
+| FILES-03 | Phase 4 | Pending |
+| SESSION-01 | Phase 4 | Pending |
+
+**Coverage:**
+- v0.2.0 requirements: 12 total
+- Mapped to phases: 12
+- Unmapped: 0
+
+---
+*Requirements defined: 2026-12-02*
+*Last updated: 2026-12-02 after initializing milestone v0.2.0.*
