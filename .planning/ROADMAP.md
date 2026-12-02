@@ -19,12 +19,15 @@ Four-day MVP-0 vertical slice for a FOSS native Android client targeting Teldriv
   2. Generated Retrofit interfaces and `@Serializable` DTOs compile under `app/build/generated/openapi` and are isolated from feature/UI code.
   3. The app launches to the setup screen on an emulator/device through a thin Navigation 3 host and `AppContainer`.
   4. Every dependency pin is verified against official release sources; any fallback pin is documented.
-**Plans**: TBD
+**Plans**: 6 plans
 
 Plans:
-- [ ] 01-01: Verify toolchain and dependency matrix against official sources
-- [ ] 01-02: Vendor Teldrive v2.0.14 OpenAPI spec and configure codegen
-- [ ] 01-03: Scaffold app container, thin Nav3 host, and CI workflow
+- [ ] 01-01-PLAN.md — Upgrade Gradle wrapper to 9.9.1, lock repository policy, and create verified MVP-0 version catalog + root plugins
+- [ ] 01-02-PLAN.md — Vendor verbatim Teldrive 2.0.14 OpenAPI spec + provenance, add debug app label, and rewrite README
+- [ ] 01-03-PLAN.md — Configure :app build, OpenAPI codegen, FOSS check, AndroidManifest, and remove 7 legacy prototype files
+- [ ] 01-04-PLAN.md — Implement DispatcherProvider, NetworkConfig, AppContainer, DefaultAppContainer, and TeldriveApp
+- [ ] 01-05-PLAN.md — Implement TeldriveTheme, Navigation 3 AppRoute + TeldriveNavHost, ServerSetupScreen, and MainActivity
+- [ ] 01-06-PLAN.md — Add pure-JVM unit/import-guard tests, replace CI workflow, and verify green remote PR CI run
 
 ### Phase 2: Storage, Session Gate & Server Setup
 
