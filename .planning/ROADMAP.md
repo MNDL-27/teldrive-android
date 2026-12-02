@@ -22,11 +22,18 @@ Four-day MVP-0 vertical slice for a FOSS native Android client targeting Teldriv
 **Plans**: 6 plans
 
 Plans:
+**Wave 1**
 - [ ] 01-01-PLAN.md — Upgrade Gradle wrapper to 9.9.1, lock repository policy, and create verified MVP-0 version catalog + root plugins
 - [ ] 01-02-PLAN.md — Vendor verbatim Teldrive 2.0.14 OpenAPI spec + provenance, add debug app label, and rewrite README
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-03-PLAN.md — Configure :app build, OpenAPI codegen, FOSS check, AndroidManifest, and remove 7 legacy prototype files
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-04-PLAN.md — Implement DispatcherProvider, NetworkConfig, AppContainer, DefaultAppContainer, and TeldriveApp
 - [ ] 01-05-PLAN.md — Implement TeldriveTheme, Navigation 3 AppRoute + TeldriveNavHost, ServerSetupScreen, and MainActivity
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-06-PLAN.md — Add pure-JVM unit/import-guard tests, replace CI workflow, and verify green remote PR CI run
 
 ### Phase 2: Storage, Session Gate & Server Setup
