@@ -5,16 +5,16 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: 01
 current_phase_name: Toolchain, OpenAPI Contract & CI
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-03T22:47:07.800Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-12-03T23:19:33.749Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 01 execution started
-state_head: db0d79158c248ddb3c9265f8838d710ec4520688
+state_head: e6c363e14501531d4fdeab80b7782466c596478b
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 6
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 ## Current Position
 
 Phase: 01 (Toolchain, OpenAPI Contract & CI) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 01 execution started
@@ -54,6 +54,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 27 min | 2 tasks | 6 files |
+| Phase 01 P02 | 10 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -66,6 +67,11 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 01]: Set `git.allow_default_branch_commits: true` in `.planning/config.json` so the executor's mandatory pre-commit guard matches the project's declared `git.branching_strategy: "none"`. — Without the framework's documented override the protected-branch guard aborts every commit, while the orchestrator's handle_branching step explicitly continues on `main` for the `none` strategy.
 - [Phase 01]: No D-10 fallback pin was required: all 19 version pins and all 30 library / 5 plugin coordinates resolved live against Google Maven, Maven Central and the Gradle Plugin Portal on 2026-12-04 (45/45 HTTP 200). — D-10 requires the closest compatible stable release only when a primary pin fails publication or compatibility verification; every primary pin published, so the catalog keeps one canonical version per artifact.
 - [Phase 01]: Resolved the AGP `com.android.application` plugin marker on Google Maven rather than the Gradle Plugin Portal. — AGP is published to Google Maven only, which is exactly why `pluginManagement` must keep `google()`; the existing `settings.gradle.kts` already did, so no repository change was needed.
+- [Phase 01]: Kept api/teldrive.openapi.yaml byte-exact against upstream commit a7c3e59f979e20a1d01bb3be77f5a7e96a9b7dc7 (SHA-256 bdfcb3c…, 232,736 bytes) and absorbed the OpenAPI Generator 7.28.0 info.summary rejection in build configuration instead of patching the document
+- [Phase 01]: Recorded the D-15 manual-adapter boundaries (202-vs-200 QR poll branching, non-streaming download method) as # comments inside api/TELDRIVE_VERSION so Phases 2-4 have an in-repo, git-versioned contract audit next to the spec it describes
+- [Phase 01]: Excluded the public-share API from MVP-0 generation because the pinned template emits invalid Kotlin signatures for its four cookie parameters
+- [Phase 01]: Documented the final Phase 1 CI verification command verbatim in README.md, including --no-daemon, so Plan 01-06 can diff the documented command against the workflow
+- [Phase 01]: Added the debug launcher label as a buildType resource overlay (app/src/debug/res/values/strings.xml) instead of a Gradle string substitution, so the release label stays "Teldrive" without a build-script dependency
 
 ### Pending Todos
 
@@ -87,6 +93,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T22:46:00.709Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-12-03T23:19:33.695Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None
