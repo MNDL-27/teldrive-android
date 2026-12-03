@@ -293,7 +293,7 @@ cd teldrive-android
 ```
 ```
 
-**Phase 1 delta (D-27):** Rewrite for Teldrive `v2.0.14+` (`/health/live`, `/v1/*`), permanent package `io.github.mndl27.teldrive`, new greenfield package layout (`TeldriveApp`, `core/`, `data/`, `di/`, `feature/`, `navigation/`), OpenAPI codegen (`api/teldrive.openapi.yaml`), and updated Gradle/CI commands (`./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug verifyFossDependencies`).
+**Phase 1 delta (D-27):** Rewrite for Teldrive `v2.0.14+` (`/health/live`, `/v1/*`), permanent package `io.github.mndl27.teldrive`, new greenfield package layout (`TeldriveApp`, `core/`, `data/`, `di/`, `feature/`, `navigation/`), OpenAPI codegen (`api/teldrive.openapi.yaml`), and updated Gradle/CI commands (`./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies`).
 
 ---
 
@@ -366,11 +366,7 @@ jobs:
           files: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**Phase 1 delta (D-31, `01-RESEARCH.md:835-897`):**
-- Keep `push`/`pull_request` on `main`, `ubuntu-latest`, Temurin JDK `17`, `android-actions/setup-android` with `packages: ""`, `chmod +x gradlew`, `--no-daemon`, and `app/build/outputs/apk/debug/app-debug.apk`.
-- Add `workflow_dispatch` and `concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }`.
-- Downgrade `permissions` from `contents: write` (lines 9-10) to `contents: read` and delete `softprops/action-gh-release@v2` (lines 47-65).
-- Upgrade actions (`checkout@v7`, `setup-java@v6`, `setup-android@v4`, `upload-artifact@v7`), install `"platforms;android-37.1" "build-tools;36.0.0"`, verify `gradle-wrapper.jar` SHA-256 (`621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8`), run `./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug verifyFossDependencies --no-daemon`, and upload `app-debug-apk` + `build-reports`.
+**Phase 1 delta (D-31):** Follow Plan 01-03 for the PR-only compile workflow, exact checkout, read-only permissions and version-matched wrapper checks. Extend the existing job using Plan 01-06 for the final triggers, gates and artifact uploads.
 
 ---
 

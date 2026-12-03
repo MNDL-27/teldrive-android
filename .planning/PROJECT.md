@@ -20,8 +20,8 @@ Secure, reliable, self-hosted Teldrive access from Android — set up once, brow
 
 See `.planning/REQUIREMENTS.md` for the full v0.2.0 requirement set. The MVP-0 scope is:
 
-- Configure a Teldrive v2.0.14+ server with URL normalization and a `/api/version` compatibility probe.
-- Authenticate via QR WebSocket + Telegram deep link, or directly with `X-Api-Key`/Bearer JWT.
+- Configure a Teldrive v2.0.14+ server with URL normalization and a `GET /health/live` compatibility probe.
+- Authenticate via HTTP QR start and polling with a Telegram deep link, or directly with `X-Api-Key` or Bearer JWT.
 - Store server profiles in DataStore and credentials in a Tink-encrypted vault keyed by `profileId`.
 - Recover from `401` by clearing only the affected profile credential and returning to sign-in.
 - Browse root and nested folders with breadcrumbs/back, opaque cursor pagination, and pull-to-refresh.

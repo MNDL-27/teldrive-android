@@ -24,21 +24,21 @@
 - **D-09:** Populate `gradle/libs.versions.toml` upfront with the full verified MVP-0 dependency matrix (declaring Phase 1 libraries in `app/build.gradle.kts` now and staging later-phase libraries cleanly in the catalog), documenting every verified pin and any fallback rationale in TOML comments and `01-RESEARCH.md`.
 - **D-10:** Follow a strict dependency verification fallback rule: prefer the implementation plan's stable pins (`Gradle 9.9.1`, `AGP 9.5.3`, `Kotlin 2.4.21`, `Compose BOM 2026.11.01`, `Navigation 3 1.2.2`, `OkHttp 5.5.1`, `Retrofit 3.0.0`, `kotlinx.serialization 1.13.0`, `kotlinx.coroutines 1.11.0`, `OpenAPI Generator 7.28.0`, `ktfmt-gradle 0.28.0`, etc.) when verified against official release sources; if a pin fails live verification or conflicts with Gradle/AGP/`sdkmanager`, select the closest mutually compatible stable release (and verify both Maven/AGP DSL and CI `sdkmanager` availability for `compileSdk`, falling back from `37.1` to the latest CI-installable `compileSdk` + compatible Compose BOM if unavailable).
 - **D-11:** Keep `settings.gradle.kts` strictly limited to `google()` and `mavenCentral()` for dependencies (`gradlePluginPortal()` for plugins only) with `FAIL_ON_PROJECT_REPOS` — zero snapshots or JitPack repositories.
-- **D-12:** Add an automated Gradle/CI check verifying zero `com.google.android.gms`, `com.google.firebase`, or Play Services artifacts enter the debug classpath.
+- **D-12:** Add an automated Gradle/CI check that rejects `com.google.android.gms`, `com.google.firebase`, and `com.google.android.play` artifacts in both debug and release runtime classpaths.
 - **D-13:** Update `gradle.properties` to enable `org.gradle.caching=true`, `org.gradle.parallel=true`, and `-Xmx3072m` (or `-Xmx4096m`), enabling `org.gradle.configuration-cache=true` only if `org.openapi.generator` `7.28.0` is verified configuration-cache compatible, while keeping `local.properties` strictly gitignored/user-local.
 
 #### OpenAPI Contract & Codegen Boundary
 - **D-14:** Vendor upstream `teldrive.openapi.yaml` from Teldrive `v2.0.14` verbatim at `api/teldrive.openapi.yaml` (resolving any generator quirks via Gradle `openApiGenerate` options/`typeMappings` rather than patching the upstream YAML), and record provenance in `api/TELDRIVE_VERSION` using parseable `key=value` lines (`VERSION=`, `COMMIT=`, `SOURCE_URL=`, `SHA256=`).
-- **D-15:** Audit `v2.0.14` OpenAPI spec coverage against Phases 2–4 needs during Phase 1 research; document any omitted or untyped endpoints (beyond WebSocket `/api/auth/ws` and streaming `d=1` downloads) so Phases 2–4 route them cleanly through manual OkHttp/Retrofit adapters in `data/` or `core/network/manual/`.
+- **D-15:** Publish the Teldrive 2.0.14 contract audit for Phases 2–4. Use the configured API base and `GET /health/live` for version probing. Use HTTP QR start (`201`) and poll (`202` pending or `200` token pair). Use manual adapters for QR status branching and streaming downloads when generated interfaces cannot express those behaviors.
 - **D-16:** Generate Retrofit + `kotlinx.serialization` + coroutine client sources into gitignored `app/build/generated/openapi` under package `io.github.mndl27.teldrive.data.remote.generated`, wired automatically before Kotlin compilation, with `dateLibrary = "string"`, `generateApiTests = false`, `generateModelTests = false`, `generateApiDocumentation = false`, `generateModelDocumentation = false`, and excluded from `ktfmtCheck` — **Reversibility:** `costly` — Changing generated package root or date type affects all `data/` mappers and repository call sites.
-- **D-17:** Run `openApiGenerate` with `validateSpec = true` by default, falling back to `validateSpec = false` only if unmodified upstream `v2.0.14` YAML emits non-fatal validator warnings while generating compilable Kotlin.
+- **D-17:** OpenAPI Generator 7.28.0 rejects `info.summary` in the verbatim Teldrive 2.0.14 OpenAPI 3.0.0 file. Set `validateSpec = false` for this exact SHA-256 pin only. Require `verifyTeldriveOpenApi` before generation and fail on drift in the spec bytes or provenance. Omit `PublicSharesApi.kt` from MVP-0 generation because four unsupported cookie parameters produce invalid Kotlin. Reassess both workarounds if the contract or generator changes. [Phase 1 review](01-REVIEWS.md#findings-verified-against-the-pinned-tools-and-repository)
 - **D-18:** Instantiate generated Retrofit interfaces directly via `Retrofit.create(...)` using `DefaultAppContainer`'s `OkHttpClient` + `kotlinx.serialization` converter, bypassing OpenAPI Generator's generated `ApiClient` auth wrappers.
 
 #### Prototype Removal, AppContainer & Navigation 3 Launch Shell
 - **D-19:** Remove all 7 existing `com.tgdrive.app` prototype Kotlin files (`MainActivity.kt`, `OnboardingScreen.kt`, `auth/TokenStore.kt`, `auth/QrLogin.kt`, `auth/QrLoginScreen.kt`, `api/TeldriveClient.kt`, `data/Models.kt`) and remove `androidx.security:security-crypto` in Phase 1 (prototype remains in git history for behavioral reference).
 - **D-20:** Organize greenfield Kotlin code under `io.github.mndl27.teldrive` with root `TeldriveApp.kt` + `MainActivity.kt`, plus `core/`, `data/`, `di/`, `feature/`, and `navigation/` subpackages.
-- **D-21:** Define an `AppContainer` interface and `DefaultAppContainer(context)` implementation owned by `TeldriveApp.container` (accessed via Application property, no `CompositionLocal` injection), exposing `json`, `baseOkHttpClient`, `dispatchers: DispatcherProvider` (`io`/`default`/`main`), and `createRetrofit(baseUrl)` / API creation helpers — **Reversibility:** `costly` — `AppContainer` and `DispatcherProvider` signatures form the DI contract for all Phases 2–4 repositories and ViewModels.
-- **D-22:** Configure `DefaultAppContainer`'s `kotlinx.serialization` `Json` with `ignoreUnknownKeys = true`, `explicitNulls = false`, and `coerceInputValues = true`; configure `baseOkHttpClient` with `CookieJar.NO_COOKIES`, `followRedirects(true)`, `followSslRedirects(true)` (noting Phase 2 `AuthInterceptor` must guard `X-Api-Key` against cross-host redirects), `15s` connect / `30s` read & write timeouts, a `TeldriveAndroid/<versionName>` `User-Agent` header, and a `BuildConfig.DEBUG`-only `HttpLoggingInterceptor` at `Level.HEADERS` redacting `Authorization`, `X-Api-Key`, `Cookie`, and `Set-Cookie`. Keep `core/network/` minimal in Phase 1 (defer `ApiResult` wrappers and interceptors to Phase 2).
+- **D-21:** `TeldriveApp.onCreate()` initializes one `DefaultAppContainer()` and exposes it through the Application's `container: AppContainer` property without CompositionLocal injection. The container exposes Json, the base OkHttp client, dispatcher access, and Retrofit/API creation helpers. The client is lazy to keep network initialization off startup. Defer a Context parameter until an Android-backed dependency needs it. **Reversibility:** costly because later repositories and ViewModels depend on these interfaces.
+- **D-22:** Configure Json with `ignoreUnknownKeys = true`, `explicitNulls = false`, and `coerceInputValues = true`. The unauthenticated base OkHttp client uses `CookieJar.NO_COOKIES`, follows redirects, sets 15s connect and 30s read/write timeouts, and sends `TeldriveAndroid/<versionName>`. In debug builds log headers with Authorization, X-Api-Key, Cookie and Set-Cookie values redacted. Phase 2 must disable automatic redirects in the authenticated client before attaching credentials and test redirects across origins and from HTTPS to HTTP.
 - **D-23:** Enable debug-only `StrictMode` in `TeldriveApp.onCreate()` (`BuildConfig.DEBUG`) with `penaltyLog()` (`ThreadPolicy` + leaked-closable `VmPolicy`).
 - **D-24:** Define sealed `@Serializable AppRoute : NavKey` (`Setup`, `Login`, `Files`) in `navigation/` and wire `TeldriveNavHost` with `rememberNavBackStack` + `NavDisplay` defaulting to `AppRoute.Setup`, including both `SaveableStateHolder` and `ViewModelStore` `NavEntryDecorator`s (subject to verified `Lifecycle 2.10.x` + `Navigation 3 1.2.2` artifact signatures).
 - **D-25:** Scaffold `TeldriveTheme` under `core/ui/theme/` following `isSystemInDarkTheme()` with Android 12+ Dynamic Color and a Teldrive cloud-blue/teal Material 3 fallback palette, wire `enableEdgeToEdge()` in `MainActivity`, and render `feature/setup/ServerSetupScreen.kt` as a minimal Material 3 placeholder (`Scaffold` with safe `contentWindowInsets`, app name, `BuildConfig.VERSION_NAME`, `"Target: Teldrive v2.0.14+"`, Phase 2 notice, and light/dark `@Preview` annotations backed by `ui-tooling-preview` + `debugImplementation(ui-tooling)`).
@@ -48,9 +48,9 @@
 #### Formatting, Lint, Testing & CI Verification
 - **D-28:** Configure `ktfmt-gradle` with `kotlinLangStyle()` (4-space indentation matching `kotlin.code.style=official`) excluding generated `build/` files; configure Android `lint` with `abortOnError = true`, `warningsAsErrors = false`, and suppress version-nagging `GradleDependency` and `NewerVersionAvailable` checks.
 - **D-29:** Keep `isMinifyEnabled = false` on both `debug` and `release` build types in Phase 1 (deferring R8/ProGuard hardening to `v1.0.0`).
-- **D-30:** Add fast, pure-JVM unit tests (`JUnit 4` + `kotlinx-coroutines-test` + `MockWebServer`, no Robolectric in Phase 1) under `app/src/test/` covering: (a) `DefaultAppContainer` `Json` configuration and generated OpenAPI Retrofit/DTO serialization against `MockWebServer`, and (b) a source-import guard test failing `testDebugUnitTest` if `feature/` or `navigation/` imports generated OpenAPI classes (`ARCH-01`) or anything imports `androidx.security.crypto` (`ARCH-02`).
-- **D-31:** Replace `.github/workflows/android.yml` with `.github/workflows/ci.yml` triggered on `push` (`main` only), `pull_request` (`main`), and `workflow_dispatch`, with `cancel-in-progress` concurrency, running `openApiGenerate`, `ktfmtCheck`, `lintDebug`, `testDebugUnitTest`, `assembleDebug`, and the FOSS dependency check (no auto-release on push), and uploading `app-debug.apk` plus test/lint reports via `actions/upload-artifact`. Use JDK 17 in CI if supported by verified AGP/Gradle pins, upgrading the CI runner JDK to 21 only if required while keeping `jvmToolchain(17)`.
-- **D-32:** Because this Linux host currently has no JDK or Android SDK (`java`, `javac`, `adb`, `sdkmanager` absent) and Agent Device Hub access is off, Phase 1 execution will branch from local `main` (syncing `.planning/` + Phase 1 changes), open a ready PR against `origin/main`, verify `.github/workflows/ci.yml` passes remotely via `gh`, surface the CI `app-debug.apk` artifact for a manual device-launch human-verify checkpoint (Success Criterion 3), and ask the user before performing a regular merge + remote branch deletion.
+- **D-30:** Add pure-JVM JUnit 4 tests for Json defaults, generated Retrofit/DTO serialization, two-request cookie handling, and debug header redaction using MockWebServer3. Add a fail-closed source guard for generated-type references in all handwritten production Kotlin and Java outside `data/` (ARCH-01) and deprecated encrypted preferences in app source (ARCH-02). Phase 4 owns the file DTO-to-domain mapping (ARCH-03).
+- **D-31:** Replace the legacy publishing workflow with a read-only `.github/workflows/ci.yml` in Wave 2. Use JDK 17 to check root and app formatting and compile generated Kotlin from a clean checkout. In Wave 4, extend the same job with explicit generation, generated class verification, lint, JVM unit tests, debug APK assembly, FOSS dependency verification, and APK plus test/lint artifacts. The final workflow runs on PRs to main, pushes to main, and manual dispatch, with concurrency cancellation.
+- **D-32:** The host lacks the Android SDK and device access, so validate Android builds in GitHub Actions. In Wave 2, create or reuse a feature branch from local main and open a draft PR to main after replacing the publishing workflow. Verify CI for the exact PR head at the end of Waves 2 and 3 and after the full Wave 4 gate. Confirm both artifacts on that run, mark the PR ready, and surface the APK for a manual launch check. Keep the PR open pending device verification and user approval to merge.
 
 ### Claude's Discretion
 - Exact seed hex colors for the Teldrive cloud-blue/teal Material 3 light/dark fallback palette in `TeldriveTheme`.
@@ -91,17 +91,17 @@ No `./HERMES.md` or `./.hermes/HERMES.md` file exists in the repository (checked
 
 ## Summary
 
-Live verification against Google Maven, Maven Central, Gradle Plugin Portal, Gradle Distributions, Google's Android SDK repository (`repository2-3.xml`), and `tgdrive/teldrive` tag `2.0.14` confirmed **every primary toolchain pin in `teldrive_android_implementation_plan.md` exists and is mutually compatible on JDK 17** — while uncovering **four critical upstream/codegen realities** that would break Phase 1 or Phase 2–4 if left unaddressed:
+Live verification against Google Maven, Maven Central, Gradle Plugin Portal, Gradle Distributions, Google's Android SDK repository (`repository2-3.xml`), and `tgdrive/teldrive` tag `2.0.14` confirmed **the primary toolchain pins in `teldrive_android_implementation_plan.md` are published and the official AGP compatibility table supports JDK 17** — while uncovering **four critical upstream/codegen realities** that would break Phase 1 or Phase 2–4 if left unaddressed:
 
 1. **Toolchain & SDK 37.1 Verification (All Primary Pins Verified):** `Gradle 9.9.1`, `AGP 9.5.3` (classfile version 61 = **JDK 17**), `Kotlin 2.4.21`, `Compose BOM 2026.11.01` (`ui:1.13.0`, `material3:1.5.0`), `Navigation 3 1.2.2`, `Activity Compose 1.13.0`, `Lifecycle 2.10.0`, `OkHttp 5.5.1`, `Retrofit 3.0.0`, `kotlinx.serialization 1.13.0`, `kotlinx.coroutines 1.11.0`, `DataStore 1.3.0` (including `datastore-tink:1.3.0`), `Tink 1.24.0`, `ZXing 3.5.4`, `WorkManager 2.12.0`, `Coil 3.6.3`, `ktfmt-gradle 0.28.0`, and `OpenAPI Generator 7.28.0` are all real published releases. Crucially, `compose-ui-android:1.13.0` and `compose-ui-tooling-android:1.13.0` declare `minCompileSdk=37, minCompileMinorSdk=1` in their `aar-metadata.properties`, `platforms;android-37.1` exists on Google's SDK repository (`repository2-3.xml`), and AGP 9.5.3 configures minor SDK levels using `compileSdk { version = release(37) { minorApiLevel = 1 } }` (while `targetSdk = 36` remains inside `defaultConfig`). Note one subtle registry detail: `openapi-generator-gradle-plugin:7.28.0` is published on **Gradle Plugin Portal** (`plugins.gradle.org/m2`), while Maven Central stops at `7.14.0` for the Gradle plugin artifact (`openapi-generator` core `7.28.0` is on both).
 
-2. **OpenAPI Generator `7.28.0` + `kotlinx_serialization` + `teldrive 2.0.14` Quirks:** Inspecting the actual `openapi-generator-7.28.0` Mustache templates and `KotlinClientCodegen` revealed two compile-time traps if left unconfigured:
+2. **OpenAPI Generator `7.28.0` + `kotlinx_serialization` + `teldrive 2.0.14` Quirks:** Inspecting the actual `openapi-generator-7.28.0` Mustache templates and `KotlinClientCodegen` revealed generator compatibility issues:
    - `jvm-retrofit2` generates `infrastructure/ApiClient.kt` importing `retrofit2.converter.scalars.ScalarsConverterFactory` (not in our dependency matrix and bypassed per D-18). Excluding `**/infrastructure/ApiClient.kt` and `**/auth/**` via `openapiGeneratorIgnoreList` avoids needing `converter-scalars` and enforces D-18 structurally.
    - `teldrive.openapi.yaml` has 15+ schema fields with `type: object, additionalProperties: {}` (e.g., `ErrorDetail.details`). OpenAPI Generator maps `object`/`AnyType` to `kotlin.Any`, emitting `@Contextual val details: Map<String, kotlin.Any>?`, which fails `kotlinx.serialization` compilation because `kotlin.Any` has no serializer. Adding `typeMappings` + `importMappings` mapping `"object"` and `"AnyType"` to `kotlinx.serialization.json.JsonElement` (and `"UUID"`/`"uuid"`/`"URI"`/`"uri"` to `"kotlin.String"` alongside `dateLibrary = "string"`) produces 100% compilable `@Serializable` models compatible with `DefaultAppContainer`'s `Json` instance.
 
-3. **Teldrive `2.0.14` Backend Contract Shift (Major Finding for Phases 2–4):** Git tag in `tgdrive/teldrive` is `2.0.14` (no `v` prefix; commit `a7c3e59f979e20a1d01bb3be77f5a7e96a9b7dc7`, `openapi/teldrive.openapi.yaml` SHA-256 `bdfcb3cac77bef311ac143a25b4c01bc2f93bdeceaad72b9cbdf337f6e392060`). Inspecting both `openapi/teldrive.openapi.yaml` and the `2.0.14` Go router (`internal/app/webui.go`) proves that Teldrive v2.0.14 **eliminated** the v1.8.3 `/api/version` and `/api/auth/ws` endpoints. Instead, v2.0.14 serves `/health/live` & `/health/ready` (`HealthStatus.version`), stateless REST QR polling (`POST /v1/auth/telegram/qr/start` + `POST /v1/auth/telegram/qr/poll` returning `202` while pending and `200 TokenPair` on success), `/v1/files` (`FileEntry.kind`, `encryption`, `nextCursor`), and `/v1/files/{fileId}/content/{fileName}`. Furthermore, generated `FilesApi.downloadFile` lacks Retrofit `@Streaming`, and `AuthenticationApi.telegramQRLoginPoll` binds only HTTP `200` (`TokenPair`) while throwing on `202` (`TelegramQRLoginResponse`). Phase 1 still vendors `openapi/teldrive.openapi.yaml` verbatim and builds the clean `data/remote/generated` layer, while documenting these exact manual-adapter boundaries for Phases 2–4.
+3. **Teldrive `2.0.14` Backend Contract Shift (Major Finding for Phases 2–4):** Git tag in `tgdrive/teldrive` is `2.0.14` (no `v` prefix; commit `a7c3e59f979e20a1d01bb3be77f5a7e96a9b7dc7`, `openapi/teldrive.openapi.yaml` SHA-256 `bdfcb3cac77bef311ac143a25b4c01bc2f93bdeceaad72b9cbdf337f6e392060`). Inspecting both `openapi/teldrive.openapi.yaml` and the `2.0.14` Go router (`internal/app/webui.go`) proves that Teldrive v2.0.14 **eliminated** the v1.8.3 `/api/version` and `/api/auth/ws` endpoints. Instead, v2.0.14 serves `/health/live` & `/health/ready` (`HealthStatus.version`), stateless REST QR polling (`POST /v1/auth/telegram/qr/start` + `POST /v1/auth/telegram/qr/poll` returning `202` while pending and `200 TokenPair` on success), `/v1/files` (`FileEntry.kind`, `encryption`, `nextCursor`), and `/v1/files/{fileId}/content/{fileName}`. Furthermore, generated `FilesApi.downloadFile` lacks Retrofit `@Streaming`, and generated `AuthenticationApi.telegramQRLoginPoll` uses a single `TokenPair` success-body type for the `200` and `202` responses even though the latter carries `TelegramQRLoginResponse`. Phase 1 still vendors `openapi/teldrive.openapi.yaml` verbatim and builds the clean `data/remote/generated` layer, while documenting these exact manual-adapter boundaries for Phases 2–4.
 
-**Primary recommendation:** Pin the verified plan stack (`Gradle 9.9.1`, `AGP 9.5.3`, `Kotlin 2.4.21`, `compileSdk 37.1` / `targetSdk 36` / `minSdk 26`, `Compose BOM 2026.11.01`, `Navigation 3 1.2.2`, `OpenAPI Generator 7.28.0`, `ktfmt-gradle 0.28.0`) on **JDK 17** in CI, configure `openApiGenerate` with `openapiGeneratorIgnoreList` + `JsonElement`/`String` `typeMappings`, keep `org.gradle.configuration-cache` disabled until the first remote CI PR run confirms `openApiGenerate` + `ktfmtCheck` pass under it, and route all Phase 2–4 work against the actual `2.0.14` `/health/live` and `/v1/*` contract.
+**Primary recommendation:** Pin the verified plan stack (`Gradle 9.9.1`, `AGP 9.5.3`, `Kotlin 2.4.21`, `compileSdk 37.1` / `targetSdk 36` / `minSdk 26`, `Compose BOM 2026.11.01`, `Navigation 3 1.2.2`, `OpenAPI Generator 7.28.0`, `ktfmt-gradle 0.28.0`) on **JDK 17** in CI, configure `openApiGenerate` with `openapiGeneratorIgnoreList` + `JsonElement`/`String` `typeMappings`, keep `org.gradle.configuration-cache` disabled until the first remote CI PR run confirms `openApiGenerate` + `ktfmtCheck` pass under it, apply the checksum-gated D-17 validator exception and public-share exclusion, and route all Phase 2–4 work against the actual `2.0.14` `/health/live` and `/v1/*` contract.
 
 ---
 
@@ -206,7 +206,7 @@ Every version below was verified live against official Maven repositories, Gradl
 
 ```mermaid
 flowchart TD
-    CI["GitHub Actions CI (.github/workflows/ci.yml) on JDK 17"] --> GradleTasks["./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug verifyFossDependencies"]
+    CI["GitHub Actions CI (.github/workflows/ci.yml) on JDK 17"] --> GradleTasks["./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies"]
     Spec["api/teldrive.openapi.yaml (Teldrive 2.0.14 verbatim)"] --> GenTask["openApiGenerate (7.28.0)"]
     GenTask --> GenOut["app/build/generated/openapi/src/main/kotlin/.../data/remote/generated"]
     GenOut --> KotlinCompile["AGP 9.5.3 Built-in Kotlin (KGP 2.4.21)"]
@@ -291,15 +291,15 @@ teldrive-android/
 
 ### Pattern 2: OpenAPI Generator `7.28.0` (`jvm-retrofit2` + `kotlinx_serialization`)
 
-- **What:** Configure `org.openapi.generator` (`7.28.0` from Gradle Plugin Portal) with `generatorName.set("kotlin")`, `library.set("jvm-retrofit2")`, `validateSpec.set(true)`, `inputSpec` pointing to `rootProject.file("api/teldrive.openapi.yaml")`, `outputDir` pointing to `layout.buildDirectory.dir("generated/openapi")`, and package coordinates `io.github.mndl27.teldrive.data.remote.generated`.
+- **What:** Configure `org.openapi.generator` (`7.28.0` from Gradle Plugin Portal) with `generatorName.set("kotlin")`, `library.set("jvm-retrofit2")`, `validateSpec.set(false)` after enforcing the reviewed digest via `verifyTeldriveOpenApi`, `inputSpec` pointing to `rootProject.file("api/teldrive.openapi.yaml")`, `outputDir` pointing to `layout.buildDirectory.dir("generated/openapi")`, and package coordinates `io.github.mndl27.teldrive.data.remote.generated`.
 - **Verified mandatory `openapiGeneratorIgnoreList` & `typeMappings`:**
-  1. `openapiGeneratorIgnoreList` MUST ignore `**/infrastructure/ApiClient.kt` and `**/auth/**` (plus `README.md`, `build.gradle`, `settings.gradle`, `proguard-rules.pro` and `omitGradleWrapper = "true"`), because `ApiClient.kt.mustache` unconditionally imports `retrofit2.converter.scalars.ScalarsConverterFactory` and D-18 explicitly bypasses generated `ApiClient` auth wrappers.
+  1. `openapiGeneratorIgnoreList` MUST ignore `**/infrastructure/ApiClient.kt` , `**/auth/**`, and `**/api/PublicSharesApi.kt` (plus `README.md`, `build.gradle`, `settings.gradle`, `proguard-rules.pro` and `omitGradleWrapper = "true"`), because `ApiClient.kt.mustache` unconditionally imports `retrofit2.converter.scalars.ScalarsConverterFactory` and D-18 bypasses generated auth wrappers. The public-share interface emits invalid Kotlin for four cookie parameters. See D-17 and Plan 01-03.
   2. `typeMappings` + `importMappings` MUST map `"object"` and `"AnyType"` to `kotlinx.serialization.json.JsonElement` so `additionalProperties: {}` schemas (like `ErrorDetail.details`) generate `Map<String, JsonElement>` instead of `@Contextual Map<String, kotlin.Any>` (which fails `kotlinx.serialization` compilation).
   3. Mapping `"UUID"`, `"uuid"`, `"URI"`, `"uri"` to `"kotlin.String"` (matching `dateLibrary = "string"`) ensures every generated `@Serializable` DTO uses standard `String` types compatible directly with `DefaultAppContainer`'s `Json` instance (`ignoreUnknownKeys = true`, `explicitNulls = false`, `coerceInputValues = true`) without requiring `Serializer.kotlinxSerializationAdapters`.
 
 ### Pattern 3: Manual `AppContainer` & `DefaultAppContainer` (`di/`)
 
-- **What:** `TeldriveApp : Application` creates `val container: AppContainer by lazy { DefaultAppContainer(this) }` (or initializes in `onCreate()`), enables debug `StrictMode` when `BuildConfig.DEBUG`, and exposes `AppContainer` with:
+- **What:** `TeldriveApp : Application` creates `container: AppContainer` in `onCreate()` and keeps its HTTP client lazy, enables debug `StrictMode` when `BuildConfig.DEBUG`, and exposes `AppContainer` with:
   - `json: Json`
   - `baseOkHttpClient: OkHttpClient`
   - `dispatchers: DispatcherProvider` (`io`, `default`, `main`)
@@ -432,9 +432,9 @@ And in `.github/workflows/ci.yml`, install `"platforms;android-37.1" "build-tool
 **What goes wrong:** Using `okhttp3.mockwebserver.MockWebServer` (OkHttp 4) fails to compile with `mockwebserver3:5.5.1`; using `NavDisplay(backStack, sceneStrategy = SinglePaneSceneStrategy())` fails to resolve because the single-`sceneStrategy` overload in `navigation3-ui:1.2.2` is `@Deprecated(..., level = DeprecationLevel.HIDDEN)`.
 **How to avoid:** Import `mockwebserver3.MockWebServer` and `mockwebserver3.MockResponse`; omit `sceneStrategies` (or pass `sceneStrategies = listOf(SinglePaneSceneStrategy())`) on `NavDisplay`.
 
-### Pitfall 8: `validateSpec = true` Warnings vs Failures & Retrofit Missing `validateSpec`
-**What goes wrong:** `teldrive.openapi.yaml` (`2.0.14`) uses vendor extensions (`x-ogen-raw-response`), empty security objects (`security: [{}]`), `format: http-date`, and `explode: false` on query params. While valid OpenAPI `3.0.0`, strict spec validation could emit warnings or reject unrecognised formats if `strictSpec` were true.
-**How to avoid:** Keep `validateSpec.set(true)` and `strictSpec.set(false)` by default per D-17; only toggle `validateSpec.set(false)` if CI `openApiGenerate` fails on a non-fatal OpenAPI validator warning in the unmodified `2.0.14` spec.
+### Pitfall 8: Pinned OpenAPI and Retrofit template incompatibilities
+**What goes wrong:** OpenAPI Generator 7.28.0 rejects `info.summary` in the pinned OpenAPI 3.0.0 document even with `strictSpec = false`. After skipping validation, generation emits invalid empty parameters in four public-share download signatures.
+**How to avoid:** Plan 01-03 enforces the pinned YAML digest and provenance before using `validateSpec = false` and adds `**/api/PublicSharesApi.kt` to the ignore list. All 151 remaining Kotlin files compiled in the standalone review check. Wave 2 checks the Android Gradle task graph and generated bytecode. [Phase 1 review](01-REVIEWS.md#findings-verified-against-the-pinned-tools-and-repository)
 
 ---
 
@@ -552,7 +552,11 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.openapi.generator) apply false
-    alias(libs.plugins.ktfmt) apply false
+    alias(libs.plugins.ktfmt)
+}
+
+ktfmt {
+    kotlinLangStyle()
 }
 ```
 
@@ -631,13 +635,14 @@ ktfmt {
 openApiGenerate {
     generatorName.set("kotlin")
     library.set("jvm-retrofit2")
-    inputSpec.set(rootProject.file("api/teldrive.openapi.yaml").absolutePath)
-    outputDir.set(openApiGeneratedRoot.get().asFile.absolutePath)
+    inputSpec.set(rootProject.layout.projectDirectory.file("api/teldrive.openapi.yaml"))
+    outputDir.set(openApiGeneratedRoot)
     packageName.set("io.github.mndl27.teldrive.data.remote.generated")
     apiPackage.set("io.github.mndl27.teldrive.data.remote.generated.api")
     modelPackage.set("io.github.mndl27.teldrive.data.remote.generated.model")
     invokerPackage.set("io.github.mndl27.teldrive.data.remote.generated.infrastructure")
-    validateSpec.set(true)
+    validateSpec.set(false)
+    strictSpec.set(false)
     generateApiTests.set(false)
     generateModelTests.set(false)
     generateApiDocumentation.set(false)
@@ -671,6 +676,7 @@ openApiGenerate {
         listOf(
             "**/infrastructure/ApiClient.kt",
             "**/auth/**",
+            "**/api/PublicSharesApi.kt",
             "README.md",
             "build.gradle",
             "settings.gradle",
@@ -679,6 +685,7 @@ openApiGenerate {
     )
 }
 
+// Plan 01-03 requires a verifyTeldriveOpenApi dependency before generation.
 // Wire openApiGenerate automatically into AGP 9 Kotlin compilation & lint via Variant API
 // (Also avoids adding build/ directory to CommonExtension.sourceSets checked by ktfmt)
 androidComponents {
@@ -693,18 +700,16 @@ androidComponents {
 Let's also verify `verifyFossDependencies` task pattern:
 ```kotlin
 tasks.register("verifyFossDependencies") {
-    val runtimeClasspath = configurations.named("debugRuntimeClasspath")
+    val runtimeClasspaths = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath").map(configurations::named)
     doLast {
         val forbidden = listOf("com.google.android.gms", "com.google.firebase", "com.google.android.play")
         val offenders =
-            runtimeClasspath
-                .get()
-                .resolvedConfiguration
-                .resolvedArtifacts
+            runtimeClasspaths
+                .flatMap { it.get().resolvedConfiguration.resolvedArtifacts }
                 .map { it.moduleVersion.id }
                 .filter { id -> forbidden.any { prefix -> id.group.startsWith(prefix) } }
         if (offenders.isNotEmpty()) {
-            error("Forbidden non-FOSS dependencies found on debugRuntimeClasspath: $offenders")
+            error("Forbidden non-FOSS dependencies found on a runtime classpath: $offenders")
         }
     }
 }
@@ -832,69 +837,7 @@ try {
 
 ### 8. `.github/workflows/ci.yml` (D-31)
 
-```yaml
-name: CI
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-
-jobs:
-  verify:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup JDK 17
-        uses: actions/setup-java@v6
-        with:
-          java-version: "17"
-          distribution: "temurin"
-          cache: "gradle"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: ""
-
-      - name: Install Android 37.1 platform & build-tools 36.0.0
-        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
-
-      - name: Verify Gradle wrapper JAR checksum
-        run: |
-          echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
-          chmod +x gradlew
-
-      - name: Verify OpenAPI, format, lint, unit tests, debug APK, and FOSS deps
-        run: ./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug verifyFossDependencies --no-daemon
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-
-      - name: Upload test and lint reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: build-reports
-          path: |
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/reports/lint-results-debug.*
-          if-no-files-found: warn
-```
+[Plan 01-03](01-03-PLAN.md) specifies the early PR workflow, exact-head checkout, and version-matched wrapper verification. [Plan 01-06](01-06-PLAN.md) extends the same JDK 17 job for the final gate, both artifact uploads, and exact run verification.
 
 ---
 
@@ -919,17 +862,17 @@ jobs:
 
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
-| A1 | `addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` binds `openApiGenerate` cleanly across `debug`/`release` variants in AGP `9.5.3` without warning. | Code Examples / Pattern 1 | Build/lint warning or ordering failure in CI; configured in Plan `01-03` (`app/build.gradle.kts`) and trivially resolved during Plan `01-06` remote CI verification by switching to `android.sourceSets.named("main") { kotlin.directories += openApiKotlinSrc.get().asFile.path }` + `tasks.named("preBuild") { dependsOn("openApiGenerate") }` + `KotlinCompilationTask` `dependsOn`. |
-| A2 | `org.gradle.configuration-cache=true` compatibility with `openapi-generator-gradle-plugin:7.28.0` + `ktfmt-gradle:0.28.0` + AGP `9.5.3` is unverified at runtime locally (static source shows `WorkerExecutor` / `ProjectLayout` / `FileSystemOperations` in `GenerateTask.doWork()`, plus `project.objects.fileCollection()` at configuration time). | Pitfalls / `gradle.properties` | Enabling `configuration-cache=true` prematurely could fail CI; keeping it `false` initially per D-13 eliminates risk and allows testing in PR CI. |
-| A3 | `openApiGenerate` with `validateSpec = true` passes without fatal error on unmodified `api/teldrive.openapi.yaml` (`2.0.14`). | Pitfall 8 / Code Examples | If OpenAPI Generator's parser flags a non-fatal warning as an error, flip `validateSpec.set(false)` per D-17 in Plan `01-03`'s `app/build.gradle.kts` during Plan `01-06` CI verification. |
+| A1 | The AGP Variant API can compile Kotlin under the registered generation root. | Plan 01-03 | The clean Wave 2 job requires compiled generated classes. Use its nested-source fallback if needed. |
+| A2 | `org.gradle.configuration-cache=true` compatibility with `openapi-generator-gradle-plugin:7.28.0` + `ktfmt-gradle:0.28.0` + AGP `9.5.3` is unverified at in Android CI (static source shows `WorkerExecutor` / `ProjectLayout` / `FileSystemOperations` in `GenerateTask.doWork()`, plus `project.objects.fileCollection()` at configuration time). | Pitfalls / `gradle.properties` | Enabling `configuration-cache=true` prematurely could fail CI; keeping it `false` initially per D-13 eliminates risk and allows testing in PR CI. |
+| A3 | The pinned validator error and public-share signatures were reproduced. | Phase 1 review | Use the exact-digest exception and public-share exclusion from D-17. Prove the result in Wave 2. |
 
 ---
 
 ## Open Questions (RESOLVED)
 
-1. **Gradle `addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` vs `sourceSets.kotlin.directories` for `openApiGenerate`** — **RESOLVED:** Wire `variant.sources.kotlin?.addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` in Plan `01-03` (`app/build.gradle.kts`), with deterministic `android.sourceSets.named("main") { kotlin.directories += ... }` fallback in Plan `01-06` Task 3 remote CI if AGP emits any warning.
+1. **Gradle `addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` vs `sourceSets.kotlin.directories` for `openApiGenerate`** — **RESOLVED:** Wire `variant.sources.kotlin?.addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` in Plan `01-03` (`app/build.gradle.kts`), with deterministic `android.sourceSets.named("main") { kotlin.directories += ... }` fallback in Plan `01-03` Wave 2 CI if AGP emits a warning or generated classes are missing.
    - What we know: `GenerateTask.outputDir` is `app/build/generated/openapi`, while generated Kotlin files live under `src/main/kotlin/` inside `outputDir`. `addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` passes `GenerateTask`'s own `DirectoryProperty` and carries Gradle producer dependencies directly (`[VERIFIED: SourceDirectories.kt in gradle-api-9.5.3-sources.jar]`).
-   - Disposition: Plan `01-03` configures `variant.sources.kotlin?.addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` in `app/build.gradle.kts`, and Plan `01-06` Task 3 verifies it on the remote Phase 1 PR CI run (`ubuntu-latest`, JDK 17) — switching cleanly to `android.sourceSets.named("main") { kotlin.directories += openApiKotlinSrc.get().asFile.path }` paired with `tasks.withType<KotlinCompilationTask<*>>().configureEach { dependsOn("openApiGenerate") }` and `tasks.named("preBuild") { dependsOn("openApiGenerate") }` if any multi-variant warning appears (since `build/` is excluded from `ktfmtCheck` automatically).
+   - Disposition: Plan `01-03` configures `variant.sources.kotlin?.addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)` in `app/build.gradle.kts`, and Plan `01-03` Task 4 verifies it on the Wave 2 PR CI run (`ubuntu-latest`, JDK 17) — switching cleanly to `android.sourceSets.named("main") { kotlin.directories += openApiKotlinSrc.get().asFile.path }` paired with `tasks.withType<KotlinCompilationTask<*>>().configureEach { dependsOn("openApiGenerate") }` and `tasks.named("preBuild") { dependsOn("openApiGenerate") }` if any multi-variant warning appears (since `build/` is excluded from `ktfmtCheck` automatically).
 
 2. **Teldrive `2.0.14` vs `2.0.15` upstream release & `2.0.14` QR/Health endpoint naming in downstream Phase 2–3 docs** — **RESOLVED:** Lock `tgdrive/teldrive` `2.0.14` verbatim in Plan `01-02` (`D-14`) and document `2.0.14` `/health/live` & REST QR endpoints across `api/TELDRIVE_VERSION` (`01-02`), `README.md` (`01-02`), and `NetworkConfig.kt` (`01-04`) for downstream Phases 2–4.
    - What we know: `tgdrive/teldrive` released tag `2.0.15` on `2026-12-02` with identical path/schema sets (`Added paths: []`, `Removed paths: []`, `Added schemas: []`, `Removed schemas: []`, only minor doc/description edits). Meanwhile, `2.0.14` uses `GET /health/live` and `POST /v1/auth/telegram/qr/{start,poll}` instead of `v1.8.3`'s `/api/version` and `/api/auth/ws`.
@@ -962,24 +905,24 @@ jobs:
 | Framework | JUnit `4.13.2` + `kotlinx-coroutines-test` `1.11.0` + `MockWebServer3` `5.5.1` |
 | Config file | `app/build.gradle.kts` (`testImplementation` dependencies; no Robolectric in Phase 1) |
 | Quick run command | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.*"` |
-| Full suite command | `./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug verifyFossDependencies` |
+| Full suite command | `./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies` |
 
 ### Phase Requirements → Test Map
 | Req ID | Behavior | Test Type | Automated Command | File Exists? |
 |--------|----------|-----------|-------------------|-------------|
-| **TOOL-01** | OpenAPI codegen, `ktfmtCheck`, `lintDebug`, `testDebugUnitTest`, `assembleDebug`, and zero-GMS/Firebase check pass on JDK 17 | CI Build & Verification | `./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug verifyFossDependencies` (CI) | ❌ Wave 0 |
+| **TOOL-01** | OpenAPI codegen, `ktfmtCheck`, `lintDebug`, `testDebugUnitTest`, `assembleDebug`, and zero-GMS/Firebase check pass on JDK 17 | CI Build & Verification | `./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies` (CI) | ❌ Wave 0 |
 | **TOOL-01** | `DefaultAppContainer` `Json` configuration (`ignoreUnknownKeys`, `explicitNulls=false`, `coerceInputValues`) + generated `SystemApi` / `FilesApi` Retrofit serialization against `MockWebServer3` | Pure-JVM Unit Test | `./gradlew :app:testDebugUnitTest --tests "*DefaultAppContainerTest"` | ❌ Wave 0 |
-| **ARCH-01** | Source-import guard fails if any file under `feature/` or `navigation/` imports `data.remote.generated`, or if any source imports `androidx.security.crypto` | Pure-JVM Unit Test | `./gradlew :app:testDebugUnitTest --tests "*ArchitectureImportGuardTest"` | ❌ Wave 0 |
+| **ARCH-01** | Source guard fails if handwritten production Kotlin and Java outside `data/` references `data.remote.generated`, or if any source imports `androidx.security.crypto` | Pure-JVM Unit Test | `./gradlew :app:testDebugUnitTest --tests "*ArchitectureImportGuardTest"` | ❌ Wave 0 |
 | **TOOL-01** (SC-3) | App launches on Android emulator/device to `ServerSetupScreen` via `TeldriveNavHost` + `AppContainer` | Manual Device Smoke | Install CI `app-debug.apk` (`io.github.mndl27.teldrive.debug`) and verify launch (D-32) | ❌ Human Verify |
 
 ### Sampling Rate
-- **Per task commit:** Commit locally; push to Phase 1 PR branch and verify `.github/workflows/ci.yml` status via `gh run watch` (since local JDK/SDK are absent per D-32).
-- **Per wave merge:** Full CI suite green (`openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug verifyFossDependencies`).
+- **Per task commit:** Run the local checks in the task plan.
+- **Per wave:** Verify provenance in Wave 1 and the exact PR head for the generated client in Wave 2 and app shell in Wave 3. The full gate runs in Wave 4.
 - **Phase gate:** Full CI suite green + manual device-launch verification of CI `app-debug.apk` before `/gsd-verify-work`.
 
 ### Wave 0 Gaps
 - [ ] `app/src/test/kotlin/io/github/mndl27/teldrive/di/DefaultAppContainerTest.kt` — covers `TOOL-01` (`Json` defaults + generated OpenAPI Retrofit/DTO serialization via `MockWebServer3`)
-- [ ] `app/src/test/kotlin/io/github/mndl27/teldrive/architecture/ArchitectureImportGuardTest.kt` — covers `ARCH-01` (`feature/` & `navigation/` import boundary) and `ARCH-02` (`androidx.security.crypto` absence)
+- [ ] `app/src/test/kotlin/io/github/mndl27/teldrive/architecture/ArchitectureImportGuardTest.kt` — covers `ARCH-01` (handwritten production Kotlin and Java outside `data/`) and `ARCH-02` (`androidx.security.crypto` absence)
 - [ ] `.github/workflows/ci.yml` — replaces `.github/workflows/android.yml` for JDK 17 + `platforms;android-37.1` remote execution
 
 ---

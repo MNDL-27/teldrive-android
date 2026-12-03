@@ -10,18 +10,20 @@ Requirements for the four-day MVP-0 vertical slice. Each maps to a roadmap phase
 ### Toolchain & Architecture
 
 - [ ] **TOOL-01**: Build/CI pipeline runs OpenAPI generation, formatting, lint, unit tests, and a debug APK on JDK 17.
-- [ ] **ARCH-01**: OpenAPI-generated DTOs are isolated under `data/` and mapped into immutable domain models; feature/UI code never imports generated classes.
+- [ ] **ARCH-01**: OpenAPI-generated APIs and DTOs remain behind the `data/` boundary. Feature, navigation, and other handwritten app code outside `data/` cannot reference generated types.
 - [ ] **ARCH-02**: Credentials are stored via DataStore + Tink AEAD keyed by `profileId`; `EncryptedSharedPreferences` is not used.
+
+- [ ] **ARCH-03**: The file repository maps generated DTOs to immutable domain models inside `data/` before returning results to callers.
 
 ### Setup & Session
 
-- [ ] **SETUP-01**: User can add a Teldrive server with normalized URL input, a `/api/version` compatibility probe, and warnings for incompatible versions or cleartext remote HTTP.
+- [ ] **SETUP-01**: User can add a Teldrive server with normalized URL input, a `GET /health/live` compatibility probe using the response's `version` field, and warnings for incompatible versions or cleartext remote HTTP.
 - [ ] **SETUP-02**: The server profile persists across app restarts and process death.
 - [ ] **SESSION-01**: Session persists across app restart; sign-out clears credentials; change-server resets the saved profile.
 
 ### Authentication
 
-- [ ] **AUTH-01**: User can sign in by scanning a QR code or opening a `tg://login` deep link in Telegram, over both `ws://` and `wss://`.
+- [ ] **AUTH-01**: User can sign in by scanning a QR code or opening a `tg://login` deep link in Telegram, using HTTP QR start and poll at `/v1/auth/telegram/qr/start` and `/v1/auth/telegram/qr/poll`. The UI waits on `202 Accepted` and completes login on `200 OK` with a token pair.
 - [ ] **AUTH-02**: User can sign in directly with an `X-Api-Key` or Bearer JWT.
 - [ ] **AUTH-03**: A `401` clears only the tagged profile's credential and returns the UI to sign-in while preserving the server profile.
 
@@ -97,16 +99,17 @@ Explicitly excluded from the project.
 | AUTH-01 | Phase 3 | Pending |
 | AUTH-02 | Phase 3 | Pending |
 | AUTH-03 | Phase 3 | Pending |
+| ARCH-03 | Phase 4 | Pending |
 | FILES-01 | Phase 4 | Pending |
 | FILES-02 | Phase 4 | Pending |
 | FILES-03 | Phase 4 | Pending |
 | SESSION-01 | Phase 4 | Pending |
 
 **Coverage:**
-- v0.2.0 requirements: 12 total
-- Mapped to phases: 12
+- v0.2.0 requirements: 13 total
+- Mapped to phases: 13
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-02*
-*Last updated: 2026-12-02 after initializing milestone v0.2.0.*
+*Last updated: 2026-12-03 after the Phase 1 plan review.*

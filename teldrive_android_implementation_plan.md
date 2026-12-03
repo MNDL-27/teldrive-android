@@ -44,7 +44,7 @@ Replace the prototype cleanly across Days 1–4 rather than patching `MainActivi
 | `MainActivity.kt` | **Replace** | `TeldriveApp.kt`, `di/AppContainer.kt`, thin Nav3 `MainActivity.kt`, `feature/files/FilesScreen.kt`, `FilesViewModel.kt` |
 | `OnboardingScreen.kt` | **Delete & Replace** | `feature/setup/ServerSetupScreen.kt` + `ServerSetupViewModel.kt` |
 | `auth/TokenStore.kt` | **Delete & Replace** | `core/storage/CredentialStore.kt` (`datastore-tink:1.3.0`) + `core/storage/ProfileStore.kt` |
-| `auth/QrLogin.kt` | **Delete & Replace** | `core/network/manual/AuthWebSocketClient.kt` (OkHttp `WebSocket` → `callbackFlow`) |
+| `auth/QrLogin.kt` | **Delete & Replace** | `core/network/manual/TelegramQrAuthClient.kt` (HTTP QR start and poll) |
 | `auth/QrLoginScreen.kt` | **Refactor** | `feature/auth/LoginScreen.kt` + `LoginViewModel.kt` (QR + `tg://login?token=...` + API Key/JWT) |
 | `api/TeldriveClient.kt` | **Delete & Replace** | OpenAPI-generated Retrofit interface (`build/generated/openapi`) + `DynamicBaseUrlInterceptor.kt` + `AuthInterceptor.kt` + `FileRepository.kt` |
 | `data/Models.kt` | **Delete & Replace** | Generated OpenAPI DTOs mapped into immutable domain models (`data/model/DriveItem.kt`, `FilePage.kt`) |
@@ -66,10 +66,10 @@ Replace the prototype cleanly across Days 1–4 rather than patching `MainActivi
 - [ ] Vendor `api/teldrive.openapi.yaml` from Teldrive `v2.0.14` and add `api/TELDRIVE_VERSION`.
 - [ ] Configure `org.openapi.generator:7.28.0` to generate Retrofit 3 + `kotlinx.serialization` + coroutine interfaces into `app/build/generated/openapi`.
 - [ ] Scaffold `TeldriveApp.kt` and manual `di/AppContainer.kt`.
-- [ ] Add `.github/workflows/ci.yml` running `openApiGenerate`, `ktfmtCheck`, `lintDebug`, `testDebugUnitTest`, and `assembleDebug`.
+- [ ] Create PR CI at the generated-client compile gate. Extend it with lint, JVM tests, debug assembly and FOSS checks once the app shell and tests land.
 
 **Acceptance Criteria**
-1. `./gradlew openApiGenerate ktfmtCheck lintDebug testDebugUnitTest assembleDebug` passes locally on JDK 17 and in CI with zero AGP/Kotlin plugin warnings.
+1. The reviewed Phase 1 CI gate passes on JDK 17 with zero AGP/Kotlin plugin warnings. See the [Phase 1 validation plan](.planning/phases/01-toolchain-openapi-contract-ci/01-VALIDATION.md) for per-wave checks.
 2. Generated REST interfaces and `@Serializable` DTOs compile cleanly.
 
 ---
@@ -81,9 +81,9 @@ Replace the prototype cleanly across Days 1–4 rather than patching `MainActivi
 - [ ] Implement `core/storage/ProfileStore.kt` (DataStore `1.3.0`) storing a single `"default"` profile record (`profileId`, normalized `baseUrl`, `authMethod`, `lastKnownServerVersion`).
 - [ ] Implement `core/storage/CredentialStore.kt` (`datastore-tink:1.3.0` + `tink-android:1.24.0`) storing credentials keyed by `profileId`.
 - [ ] Implement `core/session/SessionManager.kt` exposing `StateFlow<SessionState>` (`Loading`, `NeedsServer`, `NeedsAuth(profile)`, `Authenticated(profile)`).
-- [ ] Implement `core/network/interceptors/DynamicBaseUrlInterceptor.kt` and `AuthInterceptor.kt` (injects Bearer JWT or `X-Api-Key`; on `401`, clears credential for `profileId` and transitions `SessionManager` to `NeedsAuth`).
+- [ ] Implement `core/network/interceptors/DynamicBaseUrlInterceptor.kt` and `AuthInterceptor.kt` (injects Bearer JWT or `X-Api-Key` on a client with automatic redirects disabled. A `401` clears the credential for `profileId` and transitions `SessionManager` to `NeedsAuth`).
 - [ ] Replace `MainActivity.kt` with a thin Jetpack Navigation 3 (`1.2.2`) host driven by `SessionState`.
-- [ ] Implement `feature/setup/ServerSetupScreen.kt` + `ServerSetupViewModel.kt`: URL normalization (`https://` default for domains, `http://` for LAN IPs/ports), `/api/version` reachability + v2.0 compatibility check, and unencrypted remote HTTP warning banner.
+- [ ] Implement `feature/setup/ServerSetupScreen.kt` + `ServerSetupViewModel.kt`: URL normalization (`https://` default for domains, `http://` for LAN IPs/ports), `GET /health/live` reachability and version check, and unencrypted remote HTTP warning banner.
 
 **Acceptance Criteria**
 1. **Unit (`MockWebServer`):** `DynamicBaseUrlInterceptor` rewrites scheme/host/port cleanly from `ProfileStore`.
@@ -92,17 +92,17 @@ Replace the prototype cleanly across Days 1–4 rather than patching `MainActivi
 
 ---
 
-### Day 3 — Authentication Flow (WS QR + Telegram Deep Link + API Key)
+### Day 3 — Authentication Flow (HTTP QR + Telegram Deep Link + API Key)
 
 **Tasks**
 - [ ] Delete `QrLogin.kt`; refactor `QrLoginScreen.kt` into `feature/auth/LoginScreen.kt` + `LoginViewModel.kt`.
-- [ ] Implement `core/network/manual/AuthWebSocketClient.kt` on OkHttp `5.5.1` `WebSocket` wrapped in `callbackFlow<QrAuthState>` supporting both `ws://` and `wss://`.
+- [ ] Implement `core/network/manual/TelegramQrAuthClient.kt` using HTTP POST to `/v1/auth/telegram/qr/start` and `/v1/auth/telegram/qr/poll`. Read the start response (`201`), keep polling on `202`, and decode the token pair on `200`.
 - [ ] Render QR code via ZXing `3.5.4` on a high-contrast white card (dark-mode safe).
-- [ ] Parse `tg://login?token=...` from the WebSocket frame and wire an **Open in Telegram** button (`Intent.ACTION_VIEW`).
+- [ ] Read the Telegram deep link from the QR flow's `qrUrl` and wire an **Open in Telegram** button (`Intent.ACTION_VIEW`).
 - [ ] Add a secondary tab/sheet for direct `X-Api-Key` or Bearer JWT sign-in.
 
 **Acceptance Criteria**
-1. **Unit (`MockWebServer`):** `AuthWebSocketClient` transitions `Connecting → QrReady(deepLink) → Authenticated(token)` and surfaces clean error states on unexpected close.
+1. **Unit (`MockWebServer`):** QR login transitions `Connecting → QrReady(deepLink) → Authenticated(token)` through `201`, `202`, and `200` HTTP responses and handles expiry and cancellation.
 2. **Device Check:** Signing in via **Open in Telegram** or API Key persists the encrypted credential in Tink and routes automatically to the root folder.
 
 ---
@@ -136,7 +136,7 @@ Replace the prototype cleanly across Days 1–4 rather than patching `MainActivi
 
 ### Phase 3 — Multi-Profile, Auto LAN/Remote, TOFU & Proxy Headers (Days 10–12)
 * **Files:** `core/network/EndpointResolver.kt`, `TlsTrustManagerFactory.kt`, `ProfileHttpClientFactory.kt`, `EndpointHeadersInterceptor.kt`, `feature/profiles/ProfileSwitcherSheet.kt`, `ProfileEditorScreen.kt`.
-* **Scope:** Multi-profile switching (`activeProfileId` teardown resets Nav3 stack while keeping background `WorkManager` jobs pinned to their origin `profileId`); `ConnectivityManager.NetworkCallback` + 1.5s LAN `/api/version` probe (zero location permission); per-endpoint TOFU SHA-256 cert pinning + custom PEM CA; per-endpoint custom reverse-proxy headers (Cloudflare Access / Basic Auth) with `Authorization` collision warning; request-tagged `ProfileRequestTag(profileId)` `401` isolation; URL-independent Coil cache keys (`"$profileId:$fileId:$updatedAt"`).
+* **Scope:** Multi-profile switching (`activeProfileId` teardown resets Nav3 stack while keeping background `WorkManager` jobs pinned to their origin `profileId`); `ConnectivityManager.NetworkCallback` + 1.5s LAN `GET /health/live` probe (zero location permission); per-endpoint TOFU SHA-256 cert pinning + custom PEM CA; per-endpoint custom reverse-proxy headers (Cloudflare Access / Basic Auth) with `Authorization` collision warning; request-tagged `ProfileRequestTag(profileId)` `401` isolation; URL-independent Coil cache keys (`"$profileId:$fileId:$updatedAt"`).
 * **Tests:** `MockWebServer` tests for LAN-to-Remote fallback, scoped `401` during profile switch, per-endpoint header isolation, and TOFU fingerprint mismatch rejection; device E2E uploading on Profile A over Wi-Fi → switching UI to Profile B → toggling off Wi-Fi for cellular failover.
 
 ### Phase 4 — Release Hardening & `v0.3+` (Post-MVP)

@@ -5,10 +5,10 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: 01
 current_phase_name: Toolchain, OpenAPI Contract & CI
 status: executing
-stopped_at: Phase 1 context gathered
-last_updated: "2026-12-02T20:04:32.923Z"
+stopped_at: Phase 1 plans revised and checked
+last_updated: "2026-12-03T15:35:19Z"
 last_activity: 2026-12-03
-last_activity_desc: Phase 01 planning complete
+last_activity_desc: Phase 01 plans revised from review add5410
 state_head: 5ff2b15ec942ac96b28b40cba5983e31abfe3041
 progress:
   total_phases: 4
@@ -31,8 +31,9 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 
 Phase: 01 (Toolchain, OpenAPI Contract & CI) — READY TO EXECUTE
 Plan: —
+Total Plans in Phase: 6
 Status: Ready to execute
-Last activity: 2026-12-03 — Phase 01 planning complete
+Last activity: 2026-12-03 — Phase 01 plans revised from review add5410
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -63,7 +64,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Toolchain pins:** AGP/Gradle/Kotlin/Compose/DataStore-Tink versions in the implementation plan still need live verification before Day 1 coding.
+- **Android build:** Verify the pinned toolchain and generated classes on the Wave 2 draft PR. Wave 4 verifies full CI and the debug artifact.
 - **Backend contract:** Confirm the local Teldrive instance runs v2.0.14+ and vendor its OpenAPI spec before building auth/file flows.
 - **Download fallback:** Decide whether to support API 26–28 downloads or raise `minSdk`; the plan currently targets `minSdk 26`.
 
@@ -77,6 +78,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-02T19:12:21.486Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-toolchain-openapi-contract-ci/01-CONTEXT.md
+Last session: 2026-12-03T15:35:19Z
+Stopped at: Phase 1 plans revised and checked
+Resume file: .planning/phases/01-toolchain-openapi-contract-ci/01-01-PLAN.md
