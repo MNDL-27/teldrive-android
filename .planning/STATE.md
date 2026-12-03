@@ -5,16 +5,16 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: 01
 current_phase_name: Toolchain, OpenAPI Contract & CI
 status: executing
-stopped_at: Phase 1 plans revised and checked
-last_updated: "2026-12-03T15:35:19Z"
-last_activity: 2026-12-03
-last_activity_desc: Phase 01 plans revised from review add5410
-state_head: 5ff2b15ec942ac96b28b40cba5983e31abfe3041
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-03T22:47:07.800Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 01 execution started
+state_head: db0d79158c248ddb3c9265f8838d710ec4520688
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 6
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,15 +25,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** MVP-0 vertical slice (setup → auth → browse → download)
+**Current focus:** Phase 01 — Toolchain, OpenAPI Contract & CI
 
 ## Current Position
 
-Phase: 01 (Toolchain, OpenAPI Contract & CI) — READY TO EXECUTE
-Plan: —
+Phase: 01 (Toolchain, OpenAPI Contract & CI) — EXECUTING
+Plan: 2 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
-Last activity: 2026-12-03 — Phase 01 plans revised from review add5410
+Last activity: 2026-12-04 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -49,6 +49,11 @@ Progress: [░░░░░░░░░░] 0%
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | - | - | - | - |
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01 P01 | 27 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -57,6 +62,10 @@ Progress: [░░░░░░░░░░] 0%
 - **v0.2.0:** Target Teldrive v2.0.14+ only; greenfield rewrite with `profileId="default"` from Day 1.
 - **v0.2.0:** Defer multi-profile, LAN/remote failover, TOFU, proxy headers, and background uploads to later milestones.
 - **v0.2.0:** Verify the dependency matrix against official release sources before writing build files.
+- [Phase 01]: Kept the SHA-256-pinned official Gradle 9.9.1 `gradlew` byte-for-byte; the 9.9.1 script bootstraps via `-jar` and the main class comes from the pinned JAR manifest (Main-Class: org.gradle.wrapper.GradleWrapperMain), so the plan's stale `contains: GradleWrapperMain` artifact literal was not satisfied by editing the script. — Editing the script would break the SHA-256 provenance pin that the task's own verify gate and the Wave 2 CI wrapper check enforce, and that F-Droid relies on.
+- [Phase 01]: Set `git.allow_default_branch_commits: true` in `.planning/config.json` so the executor's mandatory pre-commit guard matches the project's declared `git.branching_strategy: "none"`. — Without the framework's documented override the protected-branch guard aborts every commit, while the orchestrator's handle_branching step explicitly continues on `main` for the `none` strategy.
+- [Phase 01]: No D-10 fallback pin was required: all 19 version pins and all 30 library / 5 plugin coordinates resolved live against Google Maven, Maven Central and the Gradle Plugin Portal on 2026-12-04 (45/45 HTTP 200). — D-10 requires the closest compatible stable release only when a primary pin fails publication or compatibility verification; every primary pin published, so the catalog keeps one canonical version per artifact.
+- [Phase 01]: Resolved the AGP `com.android.application` plugin marker on Google Maven rather than the Gradle Plugin Portal. — AGP is published to Google Maven only, which is exactly why `pluginManagement` must keep `google()`; the existing `settings.gradle.kts` already did, so no repository change was needed.
 
 ### Pending Todos
 
@@ -78,6 +87,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T15:35:19Z
-Stopped at: Phase 1 plans revised and checked
-Resume file: .planning/phases/01-toolchain-openapi-contract-ci/01-01-PLAN.md
+Last session: 2026-12-03T22:46:00.709Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None
