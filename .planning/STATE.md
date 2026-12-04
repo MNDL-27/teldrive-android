@@ -5,16 +5,16 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: 01
 current_phase_name: Toolchain, OpenAPI Contract & CI
 status: executing
-stopped_at: Completed 01-04-PLAN.md
-last_updated: "2026-12-04T04:28:00.874Z"
+stopped_at: Completed 01-05-PLAN.md
+last_updated: "2026-12-04T06:36:31.309Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 01 execution started
-state_head: 224f22163c17fa6727157a9f57133799378a9889
+state_head: 66fdbb30c110447884c0f0f4f0ef2c807a9dd946
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 6
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 ## Current Position
 
 Phase: 01 (Toolchain, OpenAPI Contract & CI) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 01 execution started
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P02 | 10 min | 2 tasks | 4 files |
 | Phase 01 P03 | 1h 17m | 4 tasks | 13 files |
 | Phase 01 P04 | 48 min | 2 tasks | 5 files |
+| Phase 01 P05 | 83 min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -88,6 +89,12 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 01]: Normalized the Retrofit base URL through okhttp3.HttpUrl: the query and fragment are rejected and a missing trailing slash is added with newBuilder().addPathSegment("").build(), so both https://host and https://host/api forms are accepted (D-22)
 - [Phase 01]: Encoded the D-15 Teldrive 2.0.14 contract in NetworkConfig KDoc — /health/live + /health/ready with HealthStatus.version, the /v1/auth/telegram/qr/start and /v1/auth/telegram/qr/poll pair with its 202-pending / 200-token branching, and the /v1/files/{fileId}/content/{fileName} streaming boundary — so the manual adapters keep a git-versioned contract reference next to the constants
 - [Phase 01]: Instantiated the generated Retrofit interfaces directly through Retrofit.create and deliberately did not use the generator's ApiClient auth wrappers, which stay excluded by Plan 01-03 (D-18)
+- [Phase 01]: Kept AppRoute a @Serializable sealed interface NavKey, because the closed hierarchy is exactly what makes the platform's reflective rememberNavBackStack restoration safe
+- [Phase 01]: Used the active generic NavDisplay overload and left onBack and sceneStrategies at their defaults, because navigation3-ui 1.2.2 hides the older single-sceneStrategy parameter at DeprecationLevel.HIDDEN
+- [Phase 01]: Registered AppRoute.Login and AppRoute.Files as unreachable placeholder entries that render the setup shell instead of adding a NotImplemented branch, so the route contract is fixed now without shipping a dead screen
+- [Phase 01]: Disabled Dynamic Color in the preview via TeldriveTheme(dynamicColor = false) so the @PreviewLightDark pair always shows the app's own cloud-blue/teal fallback palette instead of the IDE wallpaper scheme
+- [Phase 01]: Left the platform @style/Theme.Teldrive untouched and let enableEdgeToEdge() plus MaterialTheme own the rendered system bars, so the pre-Compose launch window keeps working unchanged
+- [Phase 01]: Kept ServerSetupScreen free of Context and SharedPreferences, so the server URL that Phase 2 persists never has to unwind back through the navigation layer
 
 ### Pending Todos
 
@@ -109,6 +116,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T04:28:00.809Z
-Stopped at: Completed 01-04-PLAN.md
+Last session: 2026-12-04T06:35:28.325Z
+Stopped at: Completed 01-05-PLAN.md
 Resume file: None

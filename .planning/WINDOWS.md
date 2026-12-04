@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 1
+open_count: 3
 waived_count: 0
 fixed_count: 0
-total_count: 1
-last_updated: 2026-12-03T22:42:24.507Z
+total_count: 3
+last_updated: 2026-12-04T06:15:54.200Z
 ---
 
 # Broken Windows Ledger
@@ -16,6 +16,8 @@ last_updated: 2026-12-03T22:42:24.507Z
 | id | phase | kind | file | line | description | status | reason | recorded_at | resolved_at |
 |----|-------|------|------|------|-------------|--------|--------|-------------|-------------|
 | 1 | 01 | deviation | gradlew |  | PLAN 01-01 must_haves.artifacts requires the literal string GradleWrapperMain inside gradlew, but the SHA-256-pinned official Gradle 9.9.1 script bootstraps via -jar $APP_HOME/gradle/wrapper/gradle-wrapper.jar and the main class comes from the JAR manifest Main-Class: org.gradle.wrapper.GradleWrapperMain. Upstream script kept byte-for-byte; plan artifact metadata is stale. | open |  | 2026-12-03T22:42:24.507Z |  |
+| 2 | 01 | stub | app/src/main/kotlin/io/github/mndl27/teldrive/feature/setup/ServerSetupScreen.kt | 69 | Phase 1 launch shell renders static app metadata only; the server setup form and the GET /health/live connection validation are owned by Phase 2 (02-storage-session-gate-server-setup) and are the reason this screen shows the 'arrive in Phase 2' notice. | open |  | 2026-12-04T06:15:53.895Z |  |
+| 3 | 01 | stub | app/src/main/kotlin/io/github/mndl27/teldrive/navigation/TeldriveNavHost.kt | 50 | AppRoute.Login and AppRoute.Files are unreachable placeholder entries that render the setup shell; the real sign-in screen is owned by Phase 3 and the real file browser by Phase 4, so neither route is navigable in Phase 1. | open |  | 2026-12-04T06:15:54.200Z |  |
 
 ````json
 [
@@ -29,6 +31,32 @@ last_updated: 2026-12-03T22:42:24.507Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-12-03T22:42:24.507Z",
+    "resolved_at": null,
+    "milestone": "v0.2.0"
+  },
+  {
+    "id": 2,
+    "kind": "stub",
+    "phase": "01",
+    "file": "app/src/main/kotlin/io/github/mndl27/teldrive/feature/setup/ServerSetupScreen.kt",
+    "line": 69,
+    "description": "Phase 1 launch shell renders static app metadata only; the server setup form and the GET /health/live connection validation are owned by Phase 2 (02-storage-session-gate-server-setup) and are the reason this screen shows the 'arrive in Phase 2' notice.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-04T06:15:53.895Z",
+    "resolved_at": null,
+    "milestone": "v0.2.0"
+  },
+  {
+    "id": 3,
+    "kind": "stub",
+    "phase": "01",
+    "file": "app/src/main/kotlin/io/github/mndl27/teldrive/navigation/TeldriveNavHost.kt",
+    "line": 50,
+    "description": "AppRoute.Login and AppRoute.Files are unreachable placeholder entries that render the setup shell; the real sign-in screen is owned by Phase 3 and the real file browser by Phase 4, so neither route is navigable in Phase 1.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-04T06:15:54.200Z",
     "resolved_at": null,
     "milestone": "v0.2.0"
   }
