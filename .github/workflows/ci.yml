@@ -5,11 +5,16 @@ run-name: "${{ github.event_name == 'pull_request' && format('CI PR #{0}', githu
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
+  # Scoped to this workflow and the ref, so a new push to a branch cancels only
+  # the older run for that same ref and never an unrelated workflow.
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
@@ -22,7 +27,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           # Build the exact PR commit, not the synthetic merge commit, so the
-          # generated-client gate proves the branch state.
+          # generated-client gate proves the branch state. Pushes and manual
+          # dispatches fall back to the pushed commit.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
@@ -97,5 +103,24 @@ jobs:
 
           echo "Gradle wrapper verified: $distribution_url"
 
-      - name: Verify generated Kotlin
-        run: ./gradlew :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug --no-daemon
+      - name: Run the full Phase 1 gate
+        run: ./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies --no-daemon
+
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload the build reports
+        # Always upload, so a failed gate still exposes the lint and test
+        # reports that explain the failure.
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
