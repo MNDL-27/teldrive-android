@@ -1,0 +1,101 @@
+name: CI
+
+run-name: "${{ github.event_name == 'pull_request' && format('CI PR #{0}', github.event.pull_request.number) || 'CI' }}"
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request head
+        uses: actions/checkout@v7
+        with:
+          # Build the exact PR commit, not the synthetic merge commit, so the
+          # generated-client gate proves the branch state.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: gradle
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          # Install only the pinned platform and build tools below.
+          packages: ''
+
+      - name: Install the pinned Android platform and build tools
+        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
+
+      - name: Verify the Gradle wrapper
+        run: |
+          set -euo pipefail
+
+          wrapper_properties="gradle/wrapper/gradle-wrapper.properties"
+          wrapper_jar="gradle/wrapper/gradle-wrapper.jar"
+
+          distribution_url="$(sed -n 's/^distributionUrl=//p' "$wrapper_properties" | tr -d '\\')"
+          distribution_sha256="$(sed -n 's/^distributionSha256Sum=//p' "$wrapper_properties")"
+
+          if [ -z "$distribution_url" ] || [ -z "$distribution_sha256" ]; then
+            echo "::error::Missing distributionUrl or distributionSha256Sum in $wrapper_properties"
+            exit 1
+          fi
+
+          case "$distribution_url" in
+            https://services.gradle.org/distributions/gradle-9.9.1-bin.zip)
+              expected_zip_sha256="d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228"
+              expected_jar_sha256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
+              ;;
+            https://services.gradle.org/distributions/gradle-9.8.1-bin.zip)
+              expected_zip_sha256="dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f"
+              expected_jar_sha256="3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+              ;;
+            *)
+              echo "::error::Unknown Gradle distribution URL: $distribution_url"
+              exit 1
+              ;;
+          esac
+
+          if [ "$distribution_sha256" != "$expected_zip_sha256" ]; then
+            echo "::error::Gradle distribution SHA-256 mismatch for $distribution_url"
+            echo "expected=$expected_zip_sha256 actual=$distribution_sha256"
+            exit 1
+          fi
+
+          if [ ! -f "$wrapper_jar" ]; then
+            echo "::error::Missing Gradle wrapper JAR: $wrapper_jar"
+            exit 1
+          fi
+
+          actual_jar_sha256="$(sha256sum "$wrapper_jar" | cut -d' ' -f1)"
+          if [ "$actual_jar_sha256" != "$expected_jar_sha256" ]; then
+            echo "::error::Gradle wrapper JAR SHA-256 mismatch"
+            echo "expected=$expected_jar_sha256 actual=$actual_jar_sha256"
+            exit 1
+          fi
+
+          if [ ! -x "gradlew" ]; then
+            echo "::error::gradlew is not executable"
+            exit 1
+          fi
+
+          echo "Gradle wrapper verified: $distribution_url"
+
+      - name: Verify generated Kotlin
+        run: ./gradlew :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug --no-daemon
