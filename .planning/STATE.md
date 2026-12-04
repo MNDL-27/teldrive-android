@@ -5,16 +5,16 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: 01
 current_phase_name: Toolchain, OpenAPI Contract & CI
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-12-04T02:53:18.137Z"
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-12-04T04:28:00.874Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 01 execution started
-state_head: e8b78a0b2b567d8b2f26282c477f3c3660fa17b4
+state_head: 224f22163c17fa6727157a9f57133799378a9889
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 6
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 ## Current Position
 
 Phase: 01 (Toolchain, OpenAPI Contract & CI) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 01 execution started
@@ -56,6 +56,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P01 | 27 min | 2 tasks | 6 files |
 | Phase 01 P02 | 10 min | 2 tasks | 4 files |
 | Phase 01 P03 | 1h 17m | 4 tasks | 13 files |
+| Phase 01 P04 | 48 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,13 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 01]: Replaced the legacy release workflow (softprops/action-gh-release, contents: write) with a read-only pull_request gate; the release tooling is deferred to Plan 01-06 so the Phase 1 gate stays least-privilege
 - [Phase 01]: Verified the Gradle wrapper supply chain in CI for both the 9.9.1 primary pin and the coordinated D-08 9.8.1 fallback (distribution URL, ZIP SHA-256 and wrapper JAR SHA-256), failing closed on an unknown URL or any mismatch
 - [Phase 01]: Committed the ktfmt fixes to the root build.gradle.kts and settings.gradle.kts alongside the CI workflow in the Task 3 commit, because the new workflow's :ktfmtCheckScripts gate would otherwise fail on the pre-existing unformatted root scripts
+- [Phase 01]: Kept DefaultAppContainer context-free with an internal constructor (no unused Android Context), so the JVM tests construct the exact production configuration that ships (L134@add5410)
+- [Phase 01]: Made the HttpLoggingInterceptor.Logger a constructor parameter instead of hard-coding the default logger, so Plan 01-06 can capture synthetic Authorization, X-Api-Key, Cookie and Set-Cookie values through the production client (L49@add5410)
+- [Phase 01]: Bound the base OkHttpClient to an unauthenticated redirect policy (followRedirects/followSslRedirects true) and recorded in NetworkConfig KDoc that Phase 2 must derive a separate credentialed client with followRedirects(false)/followSslRedirects(false), because OkHttp strips Authorization but retains X-Api-Key across an origin change (L49@add5410)
+- [Phase 01]: Deferred the OkHttpClient construction behind a lazy delegate so TeldriveApp.onCreate() does not initialize TLS providers or open a connection at launch
+- [Phase 01]: Normalized the Retrofit base URL through okhttp3.HttpUrl: the query and fragment are rejected and a missing trailing slash is added with newBuilder().addPathSegment("").build(), so both https://host and https://host/api forms are accepted (D-22)
+- [Phase 01]: Encoded the D-15 Teldrive 2.0.14 contract in NetworkConfig KDoc — /health/live + /health/ready with HealthStatus.version, the /v1/auth/telegram/qr/start and /v1/auth/telegram/qr/poll pair with its 202-pending / 200-token branching, and the /v1/files/{fileId}/content/{fileName} streaming boundary — so the manual adapters keep a git-versioned contract reference next to the constants
+- [Phase 01]: Instantiated the generated Retrofit interfaces directly through Retrofit.create and deliberately did not use the generator's ApiClient auth wrappers, which stay excluded by Plan 01-03 (D-18)
 
 ### Pending Todos
 
@@ -101,6 +109,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T02:53:18.082Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-12-04T04:28:00.809Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None

@@ -19,7 +19,7 @@ Four-day MVP-0 vertical slice for a FOSS native Android client targeting Teldriv
   2. Generated Retrofit interfaces and `@Serializable` DTOs compile under `app/build/generated/openapi` and are isolated from handwritten code outside `data/`.
   3. The app launches to the setup screen on an emulator/device through a thin Navigation 3 host and `AppContainer`.
   4. Every dependency pin is verified against official release sources; any fallback pin is documented.
-**Plans**: 3/6 plans executed
+**Plans**: 4/6 plans executed
 
 Plans:
 **Wave 1**
@@ -30,7 +30,7 @@ Plans:
 - [x] 01-03-PLAN.md — Configure the app build and OpenAPI codegen, remove the prototype, and verify generated Kotlin compilation on a draft PR
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 01-04-PLAN.md — Implement DispatcherProvider, NetworkConfig, AppContainer, DefaultAppContainer, and TeldriveApp
+- [x] 01-04-PLAN.md — Implement DispatcherProvider, NetworkConfig, AppContainer, DefaultAppContainer, and TeldriveApp
 - [ ] 01-05-PLAN.md — Implement TeldriveTheme, Navigation 3 AppRoute + TeldriveNavHost, ServerSetupScreen, and MainActivity
 
 **Wave 4** *(blocked on Wave 3 completion)*
