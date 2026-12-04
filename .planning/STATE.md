@@ -4,17 +4,17 @@ milestone: v0.2.0
 milestone_name: MVP-0 Vertical Slice
 current_phase: 01
 current_phase_name: Toolchain, OpenAPI Contract & CI
-status: executing
-stopped_at: Completed 01-05-PLAN.md
-last_updated: "2026-12-04T06:36:31.309Z"
+status: verifying
+stopped_at: Completed 01-06-PLAN.md
+last_updated: "2026-12-04T09:23:57.700Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 01 execution started
-state_head: 66fdbb30c110447884c0f0f4f0ef2c807a9dd946
+state_head: 84d066e5970a0c0ceb37639102effd03658f6f2b
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 Phase: 01 (Toolchain, OpenAPI Contract & CI) — EXECUTING
 Plan: 6 of 6
 Total Plans in Phase: 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-04 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -58,6 +58,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P03 | 1h 17m | 4 tasks | 13 files |
 | Phase 01 P04 | 48 min | 2 tasks | 5 files |
 | Phase 01 P05 | 83 min | 3 tasks | 7 files |
+| Phase 01 P06 | 1h 45m | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -95,6 +96,13 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 01]: Disabled Dynamic Color in the preview via TeldriveTheme(dynamicColor = false) so the @PreviewLightDark pair always shows the app's own cloud-blue/teal fallback palette instead of the IDE wallpaper scheme
 - [Phase 01]: Left the platform @style/Theme.Teldrive untouched and let enableEdgeToEdge() plus MaterialTheme own the rendered system bars, so the pre-Compose launch window keeps working unchanged
 - [Phase 01]: Kept ServerSetupScreen free of Context and SharedPreferences, so the server URL that Phase 2 persists never has to unwind back through the navigation layer
+- [Phase 01]: Proved the Wave 3 app shell on the early workflow before widening it — the Wave 3 head fb5f39f was pushed and its CI run 47287053434 was confirmed green with OPENAPI_KOTLIN_COMPILED before any test or workflow change landed, so an app-shell compile break would still have been caught by the narrow gate
+- [Phase 01]: Asserted the cookie behavior against a replayable fixture — the no-Cookie assertion alone could pass vacuously, so a companion test drives the identical Set-Cookie through a cookie-storing OkHttpClient and proves the fixture really does replay
+- [Phase 01]: Used the generated DTO property names from app/build/generated/openapi rather than re-deriving them from the YAML — the compiled client is the contract the app actually talks to, and FileEntry.size maps to the Kotlin property propertySize
+- [Phase 01]: Kept the architecture guard a filesystem scan instead of a compile-time check — it must cover .kt and .java in main, debug and release without the Android SDK, and it must report the offending source path rather than only failing the build
+- [Phase 01]: Exempted only io/github/mndl27/teldrive/data/ from the generated-type check — the plan allows exactly that package path, and the guard matches the full path segment so a sibling directory cannot slip through
+- [Phase 01]: Kept the CI job single and least-privilege — the workflow stayed read-only (contents: read), added no release action, and only gained triggers and artifact uploads
+- [Phase 01]: Added .kotlin/ to .gitignore — the Kotlin DSL writes .kotlin/sessions/*.salive while compiling build scripts, and that local-only artifact must never reach the repository
 
 ### Pending Todos
 
@@ -102,7 +110,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Android build:** Verify the pinned toolchain and generated classes on the Wave 2 draft PR. Wave 4 verifies full CI and the debug artifact.
+- **Android build:** Resolved in Plan 01-06 — CI run 47298147778 is green on the exact PR head `ad36ee6` with the full JDK 17 gate, and the `app-debug-apk` / `build-reports` artifacts are attached to it. The remaining checkpoint is the on-device launch (D-32): the host has no Android SDK platform or device, so the user installs the APK and confirms the setup screen.
 - **Backend contract:** Confirm the local Teldrive instance runs v2.0.14+ and vendor its OpenAPI spec before building auth/file flows.
 - **Download fallback:** Decide whether to support API 26–28 downloads or raise `minSdk`; the plan currently targets `minSdk 26`.
 
@@ -116,6 +124,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T06:35:28.325Z
-Stopped at: Completed 01-05-PLAN.md
+Last session: 2026-12-04T09:21:55.495Z
+Stopped at: Completed 01-06-PLAN.md
 Resume file: None

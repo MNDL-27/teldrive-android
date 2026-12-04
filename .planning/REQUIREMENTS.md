@@ -9,8 +9,8 @@ Requirements for the four-day MVP-0 vertical slice. Each maps to a roadmap phase
 
 ### Toolchain & Architecture
 
-- [ ] **TOOL-01**: Build/CI pipeline runs OpenAPI generation, formatting, lint, unit tests, and a debug APK on JDK 17.
-- [ ] **ARCH-01**: OpenAPI-generated APIs and DTOs remain behind the `data/` boundary. Feature, navigation, and other handwritten app code outside `data/` cannot reference generated types.
+- [x] **TOOL-01**: Build/CI pipeline runs OpenAPI generation, formatting, lint, unit tests, and a debug APK on JDK 17.
+- [x] **ARCH-01**: OpenAPI-generated APIs and DTOs remain behind the `data/` boundary. Feature, navigation, and other handwritten app code outside `data/` cannot reference generated types.
 - [ ] **ARCH-02**: Credentials are stored via DataStore + Tink AEAD keyed by `profileId`; `EncryptedSharedPreferences` is not used.
 
 - [ ] **ARCH-03**: The file repository maps generated DTOs to immutable domain models inside `data/` before returning results to callers.
@@ -91,8 +91,8 @@ Explicitly excluded from the project.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TOOL-01 | Phase 1 | Pending |
-| ARCH-01 | Phase 1 | Pending |
+| TOOL-01 | Phase 1 | Complete |
+| ARCH-01 | Phase 1 | Complete |
 | SETUP-01 | Phase 2 | Pending |
 | SETUP-02 | Phase 2 | Pending |
 | ARCH-02 | Phase 2 | Pending |
