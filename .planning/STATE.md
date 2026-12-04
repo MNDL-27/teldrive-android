@@ -5,16 +5,16 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: 01
 current_phase_name: Toolchain, OpenAPI Contract & CI
 status: executing
-stopped_at: Completed 01-02-PLAN.md
-last_updated: "2026-12-03T23:19:33.749Z"
+stopped_at: Completed 01-03-PLAN.md
+last_updated: "2026-12-04T02:53:18.137Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 01 execution started
-state_head: e6c363e14501531d4fdeab80b7782466c596478b
+state_head: e8b78a0b2b567d8b2f26282c477f3c3660fa17b4
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 6
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 ## Current Position
 
 Phase: 01 (Toolchain, OpenAPI Contract & CI) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 01 execution started
@@ -55,6 +55,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 01 P01 | 27 min | 2 tasks | 6 files |
 | Phase 01 P02 | 10 min | 2 tasks | 4 files |
+| Phase 01 P03 | 1h 17m | 4 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -72,6 +73,13 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 01]: Excluded the public-share API from MVP-0 generation because the pinned template emits invalid Kotlin signatures for its four cookie parameters
 - [Phase 01]: Documented the final Phase 1 CI verification command verbatim in README.md, including --no-daemon, so Plan 01-06 can diff the documented command against the workflow
 - [Phase 01]: Added the debug launcher label as a buildType resource overlay (app/src/debug/res/values/strings.xml) instead of a Gradle string substitution, so the release label stays "Teldrive" without a build-script dependency
+- [Phase 01]: Locked the permanent application identity to io.github.mndl27.teldrive with applicationIdSuffix .debug and versionNameSuffix -debug (D-01..D-06), and disabled dependenciesInfo in both the APK and the bundle so F-Droid/Obtainium builds stay reproducible
+- [Phase 01]: Set both validateSpec.set(false) and skipValidateSpec.set(true) (plus strictSpec.set(false)) for the D-17 exception: OpenAPI Generator 7.28.0 applies setValidateSpec(!skipValidateSpec) after setValidateSpec(validateSpec) and the extension defaults skipValidateSpec to false, so validateSpec alone is silently overridden
+- [Phase 01]: Registered the generated source tree with the AGP 9 Variant API (variant.sources.kotlin?.addGeneratedSourceDirectory(openApiTask, GenerateTask::outputDir)) instead of the sourceSet fallback — verified working: 406 generated class files compiled into the debug variant, so the plan's nested-directory fallback was not needed
+- [Phase 01]: Proved generated Kotlin compiles with a classloader-safe generic inspection of compileDebugKotlin's output directories instead of typed Kotlin Gradle Plugin access, so the gate does not depend on KGP internal class names
+- [Phase 01]: Replaced the legacy release workflow (softprops/action-gh-release, contents: write) with a read-only pull_request gate; the release tooling is deferred to Plan 01-06 so the Phase 1 gate stays least-privilege
+- [Phase 01]: Verified the Gradle wrapper supply chain in CI for both the 9.9.1 primary pin and the coordinated D-08 9.8.1 fallback (distribution URL, ZIP SHA-256 and wrapper JAR SHA-256), failing closed on an unknown URL or any mismatch
+- [Phase 01]: Committed the ktfmt fixes to the root build.gradle.kts and settings.gradle.kts alongside the CI workflow in the Task 3 commit, because the new workflow's :ktfmtCheckScripts gate would otherwise fail on the pre-existing unformatted root scripts
 
 ### Pending Todos
 
@@ -93,6 +101,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T23:19:33.695Z
-Stopped at: Completed 01-02-PLAN.md
+Last session: 2026-12-04T02:53:18.082Z
+Stopped at: Completed 01-03-PLAN.md
 Resume file: None
