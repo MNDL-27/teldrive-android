@@ -351,6 +351,33 @@ acceptance criterion (the SHA-256 and mode gate) passes.
 The status is therefore `human_needed`, not `passed`: SC3/the backstop truth is unconfirmed, and
 the harvested device-launch check plus two further device-observable items remain open.
 
+### Post-Merge History Note (2026-12-05)
+
+PR #1 was merged into `main` as squash commit `0e376f8`. The squash flattened the 49-commit
+pre-merge history into one commit on `main`, so the per-plan commit ledger recorded in each
+SUMMARY's `plan_head_before` / `plan_head_after` is **no longer walkable from `main`**. A
+`find_summaries` commit-claim reconciliation run against `main` therefore reports each Phase 1
+SUMMARY as a window mismatch, because `plan_head_after` is not an ancestor of `main`'s HEAD.
+
+This is a **measurement artifact of the squash, not a lost-commit defect**. The recount was done
+by hand against the pre-merge ref:
+
+| Plan | `plan_head_before` → `plan_head_after` commits | `actuals.commits` | `plan_head_after` ancestor of `feat/phase-01-toolchain-openapi-ci` |
+|------|--------------------------------------------------|-------------------|------------------------------------------------------------------------|
+| 01-01 | 2 | 2 | yes |
+| 01-02 | 2 | 2 | yes |
+| 01-03 | 3 | 3 | yes |
+| 01-04 | 2 | 2 | yes |
+| 01-05 | 3 | 3 | yes |
+| 01-06 | 3 | 3 | yes |
+
+Every measured window matches its claimed count and every `plan_head_after` is an ancestor of the
+pre-merge branch. Each SUMMARY now carries `plan_merge_ref: feat/phase-01-toolchain-openapi-ci`
+and `plan_merge_commit: 0e376f8…` so the authoritative ledger is discoverable without guesswork.
+The merged tree is byte-identical to the verified PR head `b92dc58` (`git diff b92dc58 0e376f8` is
+empty), and the push-triggered CI run `47502051380` on `0e376f8` is green with both artifacts
+attached and unexpired.
+
 ---
 
 _Verified: 2026-12-04T23:56:24Z_

@@ -28,6 +28,8 @@ actuals:
   commits: 2
 plan_head_before: c15d1ca029be7871be253f1bfb051890e5a07396
 plan_head_after: 445687703a50b46ae182eb0645b8875ed084e44e
+plan_merge_ref: feat/phase-01-toolchain-openapi-ci
+plan_merge_commit: 0e376f8bd56c54288c8d9f4531cdd214ccee7cb9
 
 # Tech tracking
 tech-stack:
