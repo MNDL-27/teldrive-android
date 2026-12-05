@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "teldrive-android"
+
 include(":app")

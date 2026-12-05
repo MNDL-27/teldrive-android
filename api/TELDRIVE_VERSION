@@ -1,0 +1,71 @@
+# Teldrive upstream contract provenance and endpoint audit (D-14, D-15, D-17).
+#
+# Machine-parseable provenance for the vendored OpenAPI specification. Exactly four
+# `key=value` fields are defined below; every other line in this file is a `#` comment.
+# `api/teldrive.openapi.yaml` is the byte-exact upstream document referenced by SHA256
+# and must never be patched locally (see D-14 and the prohibition in the plan).
+
+VERSION=2.0.14
+COMMIT=a7c3e59f979e20a1d01bb3be77f5a7e96a9b7dc7
+SOURCE_URL=https://raw.githubusercontent.com/tgdrive/teldrive/a7c3e59f979e20a1d01bb3be77f5a7e96a9b7dc7/openapi/teldrive.openapi.yaml
+SHA256=bdfcb3cac77bef311ac143a25b4c01bc2f93bdeceaad72b9cbdf337f6e392060
+
+# --- Upstream release facts (verified live against tgdrive/teldrive) ---
+# Tag: 2.0.14 (upstream tags carry no `v` prefix). Dereferenced commit:
+# a7c3e59f979e20a1d01bb3be77f5a7e96a9b7dc7. Upstream path: openapi/teldrive.openapi.yaml.
+# Vendored document: OpenAPI 3.0.0, 232736 bytes, servers: [{ url: '/api' }],
+# 95 paths across 18 API tags, 116 component schemas, 4 security schemes
+# (CookieAuth `teldrive_access`, BearerAuth, ExternalApiKeyAuth `X-Api-Key`,
+# EventTicketAuth `ticket`).
+
+# --- D-15: Phase 2-4 contract boundaries (replaces the v1.8.3 prototype routes) ---
+# Version / reachability probe (Phase 2, SETUP-01):
+#   GET /health/live  -> HealthStatus { status, version }; `version` is the value the
+#                        setup screen compares against the supported Teldrive release.
+#   GET /health/ready -> readiness endpoint.
+#   The v1.8.3 `GET /api/version` endpoint does NOT exist in 2.0.14 and must not be used.
+# Telegram QR sign-in (Phase 3, AUTH-01):
+#   POST /v1/auth/telegram/qr/start -> 201 with the QR flow payload
+#                                      (TelegramQRLoginResponse: flowId, expiresAt,
+#                                      state, qrUrl, qrExpiresAt).
+#   POST /v1/auth/telegram/qr/poll  -> 202 while pending (TelegramQRLoginResponse),
+#                                      200 on success (TokenPair: accessToken,
+#                                      refreshToken, tokenType, expiresIn).
+#   Both requests require an `Idempotency-Key` UUID request header.
+#   The v1.8.3 `GET /api/auth/ws` WebSocket endpoint does NOT exist in 2.0.14.
+#   Manual adapter boundary: the generated `telegramQRLoginPoll` binds only the 200
+#   TokenPair body, so Phase 3 must issue a manual Retrofit/OkHttp call returning
+#   `Response<ResponseBody>` and branch on the status code (202 pending vs 200 token pair).
+# API key / bearer auth and token refresh (Phase 3, AUTH-02 / SESSION-01):
+#   `Authorization: Bearer <jwt>` and `X-Api-Key: <key>` are both supported.
+#   GET /v1/me validates either method; POST /v1/auth/refresh rotates the TokenPair;
+#   POST /v1/auth/logout revokes the session (204).
+# Folder browsing and cursor pagination (Phase 4, FILES-01 / FILES-02):
+#   GET /v1/files -> ListFiles200Response { items: List<FileEntry>, nextCursor: String? }.
+#   FileEntry exposes id, parentId, name, kind ("file" | "folder"), mimeType, size, hash,
+#   encryption, status, modTime, generation, createdAt, updatedAt and parentPath.
+#   Generated DTOs are mapped to immutable domain models inside `data/` (ARCH-01).
+# Streaming file downloads (Phase 4, FILES-03):
+#   GET /v1/files/{fileId}/content/{fileName} (and the legacy
+#   GET /v1/files/{fileId}/content) with `?d=1` / `?download=1`, `Range` and
+#   `If-None-Match`, answering 200 / 206 with `application/octet-stream`.
+#   Manual adapter boundary: the generated download method omits Retrofit `@Streaming`
+#   and would buffer the whole body in heap. Phase 4 must use a manual Retrofit
+#   `@Streaming` interface or a direct OkHttp `newCall(Request)` instead.
+# Post-MVP-0 streaming and chunked upload (v0.4.0+):
+#   GET /v1/events (text/event-stream) and PUT /v1/uploads/{uploadId}/parts/{partNo}
+#   (application/octet-stream) need the same manual streaming treatment.
+# Acceptance text for Phases 2-4 is the reconciled `.planning/REQUIREMENTS.md` and
+# `.planning/ROADMAP.md`; this file records the upstream contract they are audited against.
+
+# --- D-17: OpenAPI Generator 7.28.0 exception (exact-digest scoped) ---
+# The verbatim upstream OpenAPI 3.0.0 document contains `info.summary`, which OpenAPI
+# Generator 7.28.0 rejects during spec validation. The specification stays byte-exact;
+# the workaround lives in the build configuration, never in this file's subject.
+# Plan 01-03 enforces this exact reviewed digest and provenance metadata through the
+# `:app:verifyTeldriveOpenApi` task before `:app:openApiGenerate` runs, and the Wave 2
+# JDK 17 PR gate compiles the generated Kotlin to prove the client is valid.
+# The public-share API is outside MVP-0 generation: with the pinned template, its four
+# cookie parameters produce invalid Kotlin signatures, so `**/api/PublicSharesApi.kt` is
+# excluded from `openapiGeneratorIgnoreList`.
+# Reassess both workarounds if the vendored contract or the generator version changes.

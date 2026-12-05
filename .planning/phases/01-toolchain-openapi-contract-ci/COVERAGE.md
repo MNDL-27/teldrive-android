@@ -1,0 +1,1 @@
+No external API integration: Phase 1 only sets up the Android toolchain, vendors the OpenAPI 2.0.14 spec, configures codegen, and scaffolds the CI and Navigation 3 launch shell; live API calls start in Phases 2-4.
