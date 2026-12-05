@@ -3,7 +3,7 @@ status: testing
 phase: 01-toolchain-openapi-contract-ci
 source: [01-VERIFICATION.md]
 started: 2026-12-05T00:00:00Z
-updated: 2026-12-05T00:00:00Z
+updated: 2026-12-05T09:24:28Z
 ---
 
 ## Current Test
@@ -11,7 +11,8 @@ updated: 2026-12-05T00:00:00Z
 number: 1
 name: CI debug APK launches to the setup screen
 expected: |
-  Install the debug APK built by CI run 47312942390 and launch "Teldrive Debug".
+  Install the debug APK built by CI run 47502051380 (green push build of the
+  merged commit 0e376f8 on main) and launch "Teldrive Debug".
   The setup screen shows the title "Teldrive Debug", version "0.2.0-debug",
   target "Teldrive v2.0.14+" and the Phase 2 notice. The edge-to-edge layout
   is correct against the status and navigation bars. System Back at Setup does
@@ -21,7 +22,7 @@ awaiting: user response
 ## Tests
 
 ### 1. CI debug APK launches to the setup screen
-expected: Install the CI debug APK on a device or emulator (`gh run download 47312942390 --name app-debug-apk`, then `adb install -r app-debug.apk`) and launch Teldrive Debug. The setup screen appears with title "Teldrive Debug", version "0.2.0-debug", target "Teldrive v2.0.14+" and the Phase 2 notice; the edge-to-edge layout is correct; system Back at Setup does not leave Setup; the setup screen is restored after rotating the device.
+expected: Install the CI debug APK on a device or emulator (`gh run download 47502051380 --name app-debug-apk`, then `adb install -r app-debug.apk`) and launch Teldrive Debug. The setup screen appears with title "Teldrive Debug", version "0.2.0-debug", target "Teldrive v2.0.14+" and the Phase 2 notice; the edge-to-edge layout is correct; system Back at Setup does not leave Setup; the setup screen is restored after rotating the device.
 result: [pending]
 
 ### 2. Disposition of the `gradlew` artifact-metadata deviation
