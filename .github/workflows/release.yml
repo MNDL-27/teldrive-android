@@ -1,0 +1,154 @@
+name: Release Debug APK
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "CI run ID on main to publish (defaults to latest green CI run)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish Debug Pre-release
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Resolve CI run and check whether release is needed
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_RUN_URL: ${{ github.event.workflow_run.html_url }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            run_id="$WORKFLOW_RUN_ID"
+            head_sha="$WORKFLOW_RUN_SHA"
+            run_url="$WORKFLOW_RUN_URL"
+          else
+            if [ -n "$INPUT_RUN_ID" ]; then
+              if ! [[ "$INPUT_RUN_ID" =~ ^[0-9]+$ ]]; then
+                echo "::error::Invalid run_id: $INPUT_RUN_ID"
+                exit 1
+              fi
+              run_json="$(gh run view "$INPUT_RUN_ID" --json databaseId,workflowName,headBranch,headSha,conclusion,url)"
+              wf_name="$(printf '%s' "$run_json" | jq -r '.workflowName')"
+              branch="$(printf '%s' "$run_json" | jq -r '.headBranch')"
+              conclusion="$(printf '%s' "$run_json" | jq -r '.conclusion')"
+              if [ "$wf_name" != "CI" ] || [ "$branch" != "main" ] || [ "$conclusion" != "success" ]; then
+                echo "::error::Run $INPUT_RUN_ID must be a successful CI run on main (got workflow=$wf_name, branch=$branch, conclusion=$conclusion)"
+                exit 1
+              fi
+            else
+              run_json="$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId,headSha,url | jq '.[0]')"
+              if [ "$run_json" = "null" ] || [ -z "$run_json" ]; then
+                echo "::error::No successful CI run found on main"
+                exit 1
+              fi
+            fi
+            run_id="$(printf '%s' "$run_json" | jq -r '.databaseId')"
+            head_sha="$(printf '%s' "$run_json" | jq -r '.headSha')"
+            run_url="$(printf '%s' "$run_json" | jq -r '.url')"
+          fi
+
+          short_sha="${head_sha:0:7}"
+
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            prev_sha="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].target_commitish // empty')"
+            if [ -n "$prev_sha" ]; then
+              if [ "$prev_sha" = "$head_sha" ]; then
+                echo "Release already exists for $head_sha; skipping."
+                echo "should_release=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [[ "$prev_sha" =~ ^[0-9a-f]{40}$ ]] && compare_json="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${prev_sha}...${head_sha}" 2>/dev/null)"; then
+                compare_status="$(printf '%s' "$compare_json" | jq -r '.status')"
+                changed_files="$(printf '%s' "$compare_json" | jq -r '.files[].filename')"
+                if [ "$compare_status" = "ahead" ] && [ -n "$changed_files" ] && ! printf '%s\n' "$changed_files" | grep -qv '^\.planning/'; then
+                  echo "Only .planning/ files changed since $prev_sha; skipping duplicate APK release."
+                  echo "should_release=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              fi
+            fi
+          fi
+
+          gradle_kts="$(gh api -H "Accept: application/vnd.github.raw" "repos/${GITHUB_REPOSITORY}/contents/app/build.gradle.kts?ref=${head_sha}")"
+          version_label="$(printf '%s' "$gradle_kts" | python3 -c '
+          import re, sys
+          text = sys.stdin.read()
+          base = re.search(r"^\s*versionName\s*=\s*(?:.*\?:\s*)?\"([^\"]+)\"", text, re.MULTILINE)
+          suffix = re.search(r"^\s*versionNameSuffix\s*=\s*\"([^\"]+)\"", text, re.MULTILINE)
+          print((base.group(1) if base else "0.2.0") + (suffix.group(1) if suffix else "-debug"))
+          ')"
+
+          {
+            echo "should_release=true"
+            echo "run_id=$run_id"
+            echo "head_sha=$head_sha"
+            echo "short_sha=$short_sha"
+            echo "run_url=$run_url"
+            echo "version_label=$version_label"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download verified debug APK artifact
+        if: steps.target.outputs.should_release == 'true'
+        env:
+          RUN_ID: ${{ steps.target.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          rm -rf artifact
+          gh run download "$RUN_ID" --name app-debug-apk --dir artifact
+          if [ ! -s artifact/app-debug.apk ]; then
+            echo "::error::Missing or empty artifact/app-debug.apk from CI run $RUN_ID"
+            exit 1
+          fi
+
+      - name: Publish GitHub Pre-release
+        if: steps.target.outputs.should_release == 'true'
+        env:
+          HEAD_SHA: ${{ steps.target.outputs.head_sha }}
+          SHORT_SHA: ${{ steps.target.outputs.short_sha }}
+          RUN_URL: ${{ steps.target.outputs.run_url }}
+          VERSION_LABEL: ${{ steps.target.outputs.version_label }}
+        run: |
+          set -euo pipefail
+          tag="$SHORT_SHA"
+          title="Teldrive Android @ ${SHORT_SHA}"
+          notes="$(printf 'Auto-built debug APK from verified CI run.\n\n| | |\n|---|---|\n| Build | `%s` |\n| Commit | `%s` |\n| Version | `%s` |\n| CI Run | %s |\n' "$SHORT_SHA" "$HEAD_SHA" "$VERSION_LABEL" "$RUN_URL")"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" artifact/app-debug.apk --clobber
+            gh release edit "$tag" --prerelease --title "$title" --notes "$notes"
+          else
+            gh release create "$tag" artifact/app-debug.apk \
+              --prerelease \
+              --latest=false \
+              --target "$HEAD_SHA" \
+              --title "$title" \
+              --notes "$notes"
+          fi
