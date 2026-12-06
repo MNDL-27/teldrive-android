@@ -4,9 +4,9 @@
   "milestone": "v0.2.0 — MVP-0 Vertical Slice",
   "phases": [],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 2 of 4 · 0% · executing"
+    "command": "/gsd-verify-work 2",
+    "label": "Run Phase 2 device UAT",
+    "reason": "Phase 2 · 4/4 plans executed · automated verification complete"
   },
-  "updated_at": "2026-12-06T12:00:25.093Z"
+  "updated_at": "2026-12-06T14:54:34Z"
 }

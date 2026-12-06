@@ -46,18 +46,20 @@ Plans:
   2. The server profile persists across process death and the app routes via `SessionState` to Setup, Login, or Files.
   3. Credentials are stored through DataStore + Tink AEAD keyed by `profileId`; `EncryptedSharedPreferences` is absent.
   4. A `401` clears only the tagged profile credential and flips `SessionManager` to `NeedsAuth` while retaining the saved server URL. Requests carrying credentials disable automatic redirects. A MockWebServer test confirms that a redirect cannot forward the API key or Bearer token to another origin or from HTTPS to HTTP.
-**Plans**: 4
+**Plans**: 4/4 plans executed
+
+**Verification:** Device UAT pending
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Implement DataStore profiles, Tink credentials, and offline session state
+- [x] 02-01-PLAN.md — Implement DataStore profiles, Tink credentials, and offline session state
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — Implement URL normalization, server-bound HTTP requests, and the setup health probe
-- [ ] 02-04-PLAN.md — Update the dark launch window and adaptive launcher icon
+- [x] 02-02-PLAN.md — Implement URL normalization, server-bound HTTP requests, and the setup health probe
+- [x] 02-04-PLAN.md — Update the dark launch window and adaptive launcher icon
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-03-PLAN.md — Build the setup screens and wire the Navigation 3 session gate
+- [x] 02-03-PLAN.md — Build the setup screens and wire the Navigation 3 session gate
 
 ### Phase 3: Authentication Flow
 
