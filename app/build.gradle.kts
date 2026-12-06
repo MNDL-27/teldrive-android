@@ -41,6 +41,7 @@ android {
         applicationId = "io.github.mndl27.teldrive"
         minSdk = 26
         targetSdk = 36
+        buildConfigField("String", "MIN_TELDRIVE_VERSION", "\"$teldriveVersion\"")
         versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 1
         versionName = project.findProperty("versionName") as? String ?: "0.2.0"
     }
@@ -289,6 +290,9 @@ dependencies {
     implementation(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.datastore)
+    implementation(libs.androidx.datastore.tink)
+    implementation(libs.tink.android)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
