@@ -39,7 +39,7 @@ Phase 3+ authentication screens, file browsing, multi-profile management UI, LAN
 - **D-15 (AuthInterceptor header injection):** Inject `Authorization: Bearer <accessToken>` (for `TokenPair`) or `X-Api-Key: <apiKey>` (for `ApiKey`) only on active-server API calls when the caller has not already explicitly supplied `Authorization` or `X-Api-Key`. Skip credential injection on unauthenticated routes (`/health/live`, `/v1/auth/telegram/*`, `/v1/auth/refresh`, `/v1/public/*`). — **Reversibility:** `costly` — all Phase 3+ authenticated Retrofit clients depend on this header/exclusion behavior.
 - **D-16 (HTTP 401 invalidation & Login banner):** When an active-server authenticated call receives `HTTP 401`, atomically clear `CredentialStore` only if the outgoing request carried the currently stored credential (preventing stale/superseded in-flight calls or unauthenticated endpoints from wiping fresh credentials), keep `ServerProfile` intact so `SessionManager` transitions to `NeedsAuth`, and emit a one-shot `"Session expired — sign in again"` notice for the Login screen.
 - **D-17 (Credential clearing on server change):** When saving `ServerProfile` from `ServerSetupScreen`, if the canonical `baseUrl` changed (scheme, host, port, or subpath), clear `CredentialStore` immediately before activating the new profile so old tokens never leak to a different server; if the canonical `baseUrl` is unchanged, preserve existing saved credentials.
-- **D-18 (Redirect handling — runtime vs setup probe):** Automatic redirects remain disabled (`followRedirects(false)`, `followSslRedirects(false)` per `01-CONTEXT.md` `D-22`). Runtime OkHttp requests fail cleanly on all `3xx` responses so credentials are never forwarded across redirects. During unauthenticated `ServerSetupScreen` `/health/live` probing, inspect `3xx` `Location` headers: reject `HTTPS -> HTTP` downgrades and external cross-site SSO redirects, and surface `HTTP -> HTTPS` or same-registrable-domain HTTPS redirect targets as a clickable `"Use redirected URL"` confirmation rather than auto-following.
+- **D-18 (Redirect handling — runtime vs setup probe):** Disable both `followRedirects` and `followSslRedirects` on the Phase 2 runtime and setup probe clients. Keep the unauthenticated Phase 1 base client behavior documented in `01-CONTEXT.md` `D-22`. Runtime OkHttp requests fail cleanly on all `3xx` responses so credentials are never forwarded across redirects. During unauthenticated `ServerSetupScreen` `/health/live` probing, inspect `3xx` `Location` headers: reject `HTTPS -> HTTP` downgrades and external cross-site SSO redirects, and surface `HTTP -> HTTPS` or same-registrable-domain HTTPS redirect targets as a clickable `"Use redirected URL"` confirmation rather than auto-following.
 
 ### Server Setup UX, Navigation Gate & UI Polish Carryovers
 - **D-19 (Cold-launch routing & Nav3 gate):** Hold a neutral `Loading` gate (no `ServerSetupScreen` flash) until `SessionManager` emits from DataStore, then set the Nav3 root to `AppRoute.Setup` (`ServerSetupScreen`), `AppRoute.Login` placeholder (displaying saved canonical server URL, `lastVerifiedVersion` when available, `"Change server"` action, and optional one-shot `401` expiry notice — no fake login fields), or `AppRoute.Files` placeholder.
@@ -75,7 +75,7 @@ Phase 3+ authentication screens, file browsing, multi-profile management UI, LAN
 
 ### Existing Android Entry Points & Network Scaffolding
 - `app/src/main/kotlin/io/github/mndl27/teldrive/core/network/NetworkConfig.kt` — `PLACEHOLDER_BASE_URL`, timeouts, `REDACTED_HEADERS`
-- `app/src/main/kotlin/io/github/mndl27/teldrive/di/DefaultAppContainer.kt` — `AppContainer` graph, `createRetrofit`, `followRedirects(false)`, logging setup
+- `app/src/main/kotlin/io/github/mndl27/teldrive/di/DefaultAppContainer.kt` — `AppContainer` graph, `createRetrofit`, the Phase 1 base client's redirect settings, and logging
 - `app/src/main/kotlin/io/github/mndl27/teldrive/navigation/TeldriveNavHost.kt` — Nav3 `backStack` and `NavDisplay` routing (`AppRoute.Setup`, `Login`, `Files`)
 - `app/src/main/kotlin/io/github/mndl27/teldrive/feature/setup/ServerSetupScreen.kt` — Phase 1 shell to be replaced by real setup UI
 
@@ -85,7 +85,7 @@ Phase 3+ authentication screens, file browsing, multi-profile management UI, LAN
 ## Existing Code Insights
 
 ### Reusable Assets
-- `AppContainer` / `DefaultAppContainer`: Already wires `Json`, `DispatcherProvider`, `baseOkHttpClient` (with `followRedirects(false)`, `followSslRedirects(false)`, and redacted HTTP logging via `NetworkConfig.REDACTED_HEADERS`), `createRetrofit(baseUrl)`, and `createApi(serviceClass, baseUrl)`.
+- `AppContainer` / `DefaultAppContainer`: Already wires `Json`, `DispatcherProvider`, `baseOkHttpClient` (with redirects enabled per Phase 1 D-22 and redacted HTTP logging via `NetworkConfig.REDACTED_HEADERS`), `createRetrofit(baseUrl)`, and `createApi(serviceClass, baseUrl)`.
 - `TeldriveTheme`: Existing Material 3 theme composable ready for `ServerSetupScreen` and Phase 2 placeholders (`Login`, `Files`, `Loading`).
 - Staged version catalog pins in `gradle/libs.versions.toml`: `androidx-datastore`, `androidx-datastore-preferences`, `androidx-datastore-tink` (`1.3.0`), and `tink-android` (`1.24.0`) are already declared.
 

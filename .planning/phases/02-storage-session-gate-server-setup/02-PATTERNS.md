@@ -140,7 +140,7 @@ val userAgentInterceptor = Interceptor { chain ->
 **Analog:** none. Use the pinned upstream APIs verified in Research Pattern 1/2; do not hand-roll files or crypto.
 
 **ProfileStore** (`02-RESEARCH.md:272-281,463-478`):
-- JSON-backed `DataStore<StoredProfiles>` built with `DataStore.Builder(storage = FileStorage(serializer, produceFile), context = ioDispatcher + SupervisorJob())` and `ReplaceFileCorruptionHandler { ... }`.
+- JSON-backed `DataStore<StoredProfiles>` built with `DataStore.Builder(storage = FileStorage(serializer = serializer, produceFile = produceFile), context = ioDispatcher + SupervisorJob())` and `ReplaceFileCorruptionHandler { ... }`.
 - `JsonDataSerializer` maps `SerializationException`/`IllegalArgumentException`/empty-but-existing bytes to `CorruptionException` so the handler runs.
 - **Never call DataStore from inside the corruption handler** (`datastore-core` warning; `02-RESEARCH.md:276-281,435-437`). The handler returns empty `StoredProfiles()` and increments a corruption epoch; `SessionManager` clears orphaned credentials outside the callback when `profile == null && credential != null`.
 
@@ -171,7 +171,7 @@ Phase 2 changes:
 - `Setup` becomes `@Serializable data class Setup(val isEdit: Boolean = false)`; keep `Login`/`Files` serializable keys.
 - Render the neutral `Loading` surface **before** calling `rememberNavBackStack`/`NavDisplay`; `NavDisplay` requires a non-empty stack and `rememberNavBackStack` caches its first route (Research `02-RESEARCH.md:383-401`).
 - Perform root changes in `Snapshot.withMutableSnapshot { backStack.clear(); backStack.add(target) }`; do not reset away an active `[Login, Setup(isEdit=true)]` edit stack.
-- Successful first setup resets to `[Login]`; edit pops back to `Login`; system Back during edit cancels via the existing decorators (`removeViewModelStoreOnPop` also cancels the probe). Keep the file free of generated types (`TeldriveNavHost.kt:33`).
+- Successful first setup resets to `[Login]`; edit pops back to `Login`; system Back during edit cancels via the existing decorators (the default Android decorator clears the entry on pop and preserves it on configuration change). Keep the file free of generated types (`TeldriveNavHost.kt:33`).
 
 ### Compose/theme/UI group — setup screen and placeholders
 

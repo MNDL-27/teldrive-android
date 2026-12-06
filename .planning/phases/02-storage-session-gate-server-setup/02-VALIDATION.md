@@ -29,23 +29,27 @@ created: "2026-12-06"
 
 ## Per-Task Verification Map
 
-Complete the task IDs, wave numbers, and exact selectors when the plans are drafted. The automated checks below are planned and pending.
-
-| Behavior | Requirement or decision | Verification |
-|---|---|---|
-| Profile reload and corruption recovery | `SETUP-02`, D-09/D-10/D-13 | Temp-directory DataStore round trip, malformed and empty-file recovery, orphan removal, and offline state derivation |
-| Credential encryption, reset, and backup | `ARCH-02`, D-11/D-12 | Tink AEAD round trips, wrong-key and tamper recovery, Keystore failure injection, XML checks, and the existing deprecated crypto source guard |
-| Canonical URL and cleartext policy | `SETUP-01`, D-01–D-06 | Table-driven normalization and host-policy assertions including invalid components, IP boundaries, ports, subpaths, and denied remote HTTP |
-| Active-server API requests and 401 lifecycle | D-14–D-18 | MockWebServer request-target and header assertions, denied redirects, and stale or concurrent credential/profile transition tests |
-| Health and version evaluation | `SETUP-01`, D-07/D-08/D-18 | MockWebServer responses for the health DTO, compatibility boundaries, warning cases, failure mapping, and redirect candidates |
-| Setup interaction and session routing | `SETUP-01`, `SETUP-02`, D-19–D-21 | Coroutine tests for consent ordering, edit/cancel and stale results, persisted routing, and navigation decisions |
-| Launcher and startup resources | D-22 | Resource checks, lint, and debug APK assembly followed by the device checks below |
+| Task ID | Wave | Plan | Requirement / Decision | Threat Ref | Automated Verification Command | File / Test Status | Status |
+|---------|------|------|------------------------|------------|------------------------------|--------------------|--------|
+| 02-01-01 | 1 | 02-01 | `SETUP-02`, `ARCH-02`, D-10/D-11 | T-02-03, T-02-SC | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.core.storage.ProfileStoreTest" :app:verifyFossDependencies --no-daemon` | Planned in 02-01 | ⬜ pending |
+| 02-01-02 | 1 | 02-01 | `ARCH-02`, D-11/D-12/D-16 | T-02-01, T-02-02, T-02-03, T-02-04 | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.core.storage.CredentialStoreTest" --no-daemon` | Planned in 02-01 | ⬜ pending |
+| 02-01-03 | 1 | 02-01 | `SETUP-02`, `ARCH-02`, D-09/D-10/D-12/D-13/D-16/D-17 | T-02-02, T-02-03, T-02-04 | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.core.session.SessionManagerTest" --tests "io.github.mndl27.teldrive.architecture.ArchitectureImportGuardTest" :app:lintDebug :app:assembleDebug --no-daemon` | Planned in 02-01 | ⬜ pending |
+| 02-02-01 | 2 | 02-02 | `SETUP-01`, D-01/D-02/D-03/D-04/D-05/D-15 | T-02-05 | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.core.network.HostClassifierTest" --tests "io.github.mndl27.teldrive.core.network.ServerUrlNormalizerTest" --no-daemon` | Planned in 02-02 | ⬜ pending |
+| 02-02-02 | 2 | 02-02 | `ARCH-02`, `SETUP-02`, D-06/D-14/D-15/D-16/D-18 | T-02-06, T-02-07, T-02-08 | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.core.network.interceptors.*" --no-daemon` | Planned in 02-02 | ⬜ pending |
+| 02-02-03 | 2 | 02-02 | `SETUP-01`, `SETUP-02`, `ARCH-02`, D-07/D-08/D-14/D-18 | T-02-06, T-02-09, T-02-SC | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.data.repository.ServerHealthRepositoryTest" --tests "io.github.mndl27.teldrive.di.DefaultAppContainerTest" --tests "io.github.mndl27.teldrive.architecture.ArchitectureImportGuardTest" :app:lintDebug :app:assembleDebug --no-daemon` | Planned in 02-02 | ⬜ pending |
+| 02-04-01 | 2 | 02-04 | `SETUP-01`, `SETUP-02`, D-22 (`WINDOWS.md` #7) | T-02-14, T-02-SC | `./gradlew :app:lintDebug :app:assembleDebug --no-daemon` | Planned in 02-04 | ⬜ pending |
+| 02-04-02 | 2 | 02-04 | `SETUP-01`, `SETUP-02`, D-22 (`WINDOWS.md` #6, UI-SPEC E7) | T-02-14, T-02-SC | `./gradlew :app:lintDebug :app:assembleDebug --no-daemon` | Planned in 02-04 | ⬜ pending |
+| 02-03-01 | 3 | 02-03 | `SETUP-01`, D-05/D-07/D-08/D-17/D-18/D-20/D-21/D-22 (`WINDOWS.md` #5, #8; UI-SPEC E1–E3) | T-02-10, T-02-11, T-02-12 | `./gradlew :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.feature.setup.ServerSetupViewModelTest" --no-daemon` | Planned in 02-03 | ⬜ pending |
+| 02-03-02 | 3 | 02-03 | `SETUP-02`, `ARCH-02`, D-16/D-19 (UI-SPEC E4–E6) | T-02-12 | `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests "io.github.mndl27.teldrive.architecture.ArchitectureImportGuardTest" --no-daemon` | Planned in 02-03 | ⬜ pending |
+| 02-03-03 | 3 | 02-03 | `SETUP-01`, `SETUP-02`, `ARCH-02`, D-09/D-16/D-19/D-21 (UI-SPEC E4–E6) | T-02-13, T-02-SC | `./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies --no-daemon` | Planned in 02-03 | ⬜ pending |
 
 ## Wave 0 Requirements
 
 - [x] JUnit, coroutine test scheduling, and MockWebServer are available. Baseline `:app:testDebugUnitTest` completed successfully.
 - [ ] Add the storage and session test fixtures alongside their implementation and run the targeted JVM verification before dependent work.
 - [ ] Add isolated server fixtures and focused tests for URL, request, probe, and setup state behavior in the plans that create those APIs.
+
+Plan 02-02 Task 3 also verifies that the existing Android network config stays linked from the manifest and allows dynamic LAN cleartext. The runtime tests verify the separate app-level consent gate.
 
 ## Manual-Only Verifications
 
