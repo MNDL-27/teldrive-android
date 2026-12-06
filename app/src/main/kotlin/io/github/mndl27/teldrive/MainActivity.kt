@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TeldriveTheme { TeldriveNavHost() } }
+        val container = (application as TeldriveApp).container
+        setContent { TeldriveTheme { TeldriveNavHost(container) } }
     }
 }

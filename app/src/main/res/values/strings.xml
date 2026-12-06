@@ -1,4 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Teldrive</string>
+    <string name="setup_title">Connect to Teldrive</string>
+    <string name="setup_helper">Enter the address you use to open your Teldrive server.</string>
+    <string name="setup_edit_title">Change server</string>
+    <string name="setup_edit_helper">Enter the address you want to use. Changing the server address requires signing in again.</string>
+    <string name="setup_server_url">Server URL</string>
+    <string name="setup_preview">Connect to %1$s</string>
+    <string name="setup_connect">Connect</string>
+    <string name="setup_checking">Checking server…</string>
+    <string name="setup_cancel">Cancel</string>
+    <string name="setup_cancel_cd">Cancel connection check</string>
+    <string name="setup_cleartext_title">Unencrypted connection</string>
+    <string name="setup_cleartext_body">Connecting to %1$s over HTTP can expose your sign-in details and traffic. Use HTTPS if available.</string>
+    <string name="setup_continue">Continue anyway</string>
+    <string name="setup_degraded_title">Server health degraded</string>
+    <string name="setup_degraded_body">Some server features may be unavailable.</string>
+    <string name="setup_unknown_title">Version could not be verified</string>
+    <string name="setup_unknown_body">This server may be incompatible. Check its Teldrive version.</string>
+    <string name="setup_redirect_title">Server address changed</string>
+    <string name="setup_redirect_body">The server redirected to %1$s.</string>
+    <string name="setup_redirect_action">Use redirected URL</string>
+    <string name="setup_error_blank">Enter your server URL.</string>
+    <string name="setup_error_invalid_url">Enter a valid server address, such as https://drive.example.com.</string>
+    <string name="setup_error_scheme">Use an HTTP or HTTPS server URL.</string>
+    <string name="setup_error_components">Remove the query, fragment, or sign-in details from the server URL.</string>
+    <string name="setup_error_deep_path">Enter the server address up to its Teldrive subpath. Remove the /api/ endpoint path.</string>
+    <string name="setup_error_dns">Couldn’t find the server. Check the hostname and your network connection.</string>
+    <string name="setup_error_connection">The server refused the connection. Check that Teldrive is running and that the port is correct.</string>
+    <string name="setup_error_timeout">The server didn’t respond in time. Check your connection and try again.</string>
+    <string name="setup_error_tls">The server certificate couldn’t be verified. Use an HTTPS address with a trusted certificate.</string>
+    <string name="setup_error_tls_local">For a local server, you can also enter its HTTP address if available.</string>
+    <string name="setup_error_not_found">The Teldrive health check wasn’t found. Verify the server’s reverse proxy and include its Teldrive subpath.</string>
+    <string name="setup_error_response">The server returned an invalid health response. Check that this address serves Teldrive.</string>
+    <string name="setup_error_version">This server runs Teldrive %1$s. Update it to Teldrive %2$s or later.</string>
+    <string name="setup_error_redirect">The server redirected to an unsupported address. Enter its Teldrive URL directly.</string>
+    <string name="setup_error_network">Couldn’t reach the Teldrive health check. Check the server address and try again.</string>
+    <string name="setup_error_save">Couldn’t save the server settings. Try connecting again.</string>
+    <string name="session_loading">Restoring session…</string>
+    <string name="login_title">Sign in to Teldrive</string>
+    <string name="login_version">Teldrive version</string>
+    <string name="login_session_expired">Session expired — sign in again</string>
+    <string name="files_title">Files</string>
+    <string name="files_placeholder">Your server is connected. File browsing will be available in a later release.</string>
 </resources>

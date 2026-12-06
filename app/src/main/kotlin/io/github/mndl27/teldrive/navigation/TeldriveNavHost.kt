@@ -1,40 +1,71 @@
 package io.github.mndl27.teldrive.navigation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import io.github.mndl27.teldrive.R
+import io.github.mndl27.teldrive.core.session.SessionState
+import io.github.mndl27.teldrive.core.ui.announceChanges
+import io.github.mndl27.teldrive.di.AppContainer
+import io.github.mndl27.teldrive.feature.auth.LoginPlaceholderScreen
+import io.github.mndl27.teldrive.feature.files.FilesPlaceholderScreen
 import io.github.mndl27.teldrive.feature.setup.ServerSetupScreen
+import io.github.mndl27.teldrive.feature.setup.ServerSetupViewModel
+import io.github.mndl27.teldrive.feature.setup.SetupNavigationEvent
 
-/**
- * The Navigation 3 host for the whole application (D-24).
- *
- * The back stack starts at [AppRoute.Setup] and is remembered with [rememberNavBackStack], so it
- * survives Activity recreation and process death. Two entry decorators are installed:
- *
- * - [rememberSaveableStateHolderNavEntryDecorator] scopes the saved state of every entry to its own
- *   [androidx.compose.runtime.saveable.SaveableStateHolder].
- * - [rememberViewModelStoreNavEntryDecorator] scopes a `ViewModelStore` to every entry, so a
- *   screen's `ViewModel` lives exactly as long as its destination and can read a `SavedStateHandle`
- *   (which requires the saveable-state decorator to be present as well).
- *
- * `onBack` and `sceneStrategies` are left at their active-overload defaults: the default `onBack`
- * pops the mutable back stack, and the default scene strategy is the single-pane strategy. The
- * single `sceneStrategy` parameter of the older `NavDisplay` overload is deprecated at
- * `DeprecationLevel.HIDDEN` in `navigation3-ui` 1.2.2, so it must not be used.
- *
- * [AppRoute.Login] and [AppRoute.Files] are registered as unreachable placeholders that reuse the
- * setup shell. They introduce no navigation action and no user-facing screen in this phase; the
- * authentication and browsing phases replace them with their real destinations.
- *
- * This file intentionally references no generated OpenAPI types (ARCH-01).
- */
 @Composable
-fun TeldriveNavHost(modifier: Modifier = Modifier) {
-    val backStack = rememberNavBackStack(AppRoute.Setup)
+fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
+    val sessionManager = container.sessionManager
+    val state by sessionManager.sessionState.collectAsStateWithLifecycle()
+    val gate = state
+    if (gate == SessionState.Loading) {
+        RestoringSession(modifier)
+        return
+    }
+
+    val backStack = rememberNavBackStack(initialRouteFor(gate))
+    val replacement = reconcileNavigationStack(backStack, gate)
+    LaunchedEffect(gate, replacement) {
+        if (replacement != null) {
+            Snapshot.withMutableSnapshot {
+                backStack.clear()
+                backStack.addAll(replacement)
+            }
+        }
+    }
+    // A restored stack must agree with the persisted session before any destination can render.
+    if (replacement != null) {
+        RestoringSession(modifier)
+        return
+    }
 
     NavDisplay(
         backStack = backStack,
@@ -46,9 +77,107 @@ fun TeldriveNavHost(modifier: Modifier = Modifier) {
             ),
         entryProvider =
             entryProvider {
-                entry<AppRoute.Setup> { ServerSetupScreen() }
-                entry<AppRoute.Login> { ServerSetupScreen() }
-                entry<AppRoute.Files> { ServerSetupScreen() }
+                entry<AppRoute.Setup> { route ->
+                    val editBase =
+                        if (route.isEdit)
+                            (gate as? SessionState.NeedsAuth)?.profile?.baseUrl.orEmpty()
+                        else ""
+                    val setup =
+                        viewModel<ServerSetupViewModel>(key = "setup_${route.isEdit}") {
+                            ServerSetupViewModel(
+                                editBase,
+                                route.isEdit,
+                                container.serverHealthRepository,
+                                sessionManager,
+                                container.dispatchers,
+                            )
+                        }
+                    val uiState by setup.uiState.collectAsStateWithLifecycle()
+                    BackHandler(enabled = uiState.isSaving && route.isEdit) {}
+                    LaunchedEffect(setup) {
+                        setup.navigationEvents.collect { event ->
+                            when (event) {
+                                SetupNavigationEvent.EditSaved -> {
+                                    if (backStack.lastOrNull() == route)
+                                        backStack.removeLastOrNull()
+                                }
+                                SetupNavigationEvent.FirstSetupSaved ->
+                                    Snapshot.withMutableSnapshot {
+                                        if (backStack.lastOrNull() == route) {
+                                            backStack.clear()
+                                            backStack.add(AppRoute.Login)
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                    ServerSetupScreen(
+                        uiState = uiState,
+                        onUrlChanged = setup::onRawUrlChanged,
+                        onConnect = setup::submit,
+                        onCancel = setup::cancelProbe,
+                        onConfirm = setup::confirmDecision,
+                    )
+                }
+                entry<AppRoute.Login> {
+                    val login = gate as? SessionState.NeedsAuth
+                    if (login != null) {
+                        var showNotice by remember { mutableStateOf(false) }
+                        LaunchedEffect(login.sessionExpiredNotice) {
+                            if (login.sessionExpiredNotice) {
+                                showNotice = true
+                                sessionManager.consumeSessionExpiredNotice()
+                            }
+                        }
+                        LoginPlaceholderScreen(
+                            serverBaseUrl = login.profile.baseUrl,
+                            lastVerifiedVersion = login.profile.lastVerifiedVersion,
+                            showSessionExpiredNotice = showNotice || login.sessionExpiredNotice,
+                            onChangeServer = {
+                                if (backStack.lastOrNull() == AppRoute.Login) {
+                                    showNotice = false
+                                    backStack.add(AppRoute.Setup(isEdit = true))
+                                }
+                            },
+                        )
+                    }
+                }
+                entry<AppRoute.Files> { FilesPlaceholderScreen() }
             },
     )
+}
+
+internal fun initialRouteFor(state: SessionState): AppRoute =
+    when (state) {
+        SessionState.Loading -> error("Session has not restored")
+        SessionState.NeedsServerSetup -> AppRoute.Setup()
+        is SessionState.NeedsAuth -> AppRoute.Login
+        is SessionState.Authenticated -> AppRoute.Files
+    }
+
+internal fun reconcileNavigationStack(current: List<NavKey>, state: SessionState): List<AppRoute>? {
+    if (state == SessionState.Loading) return null
+    val root = initialRouteFor(state)
+    if (current.size == 1 && current.first() == root) return null
+    if (root == AppRoute.Login && current == listOf(AppRoute.Login, AppRoute.Setup(true)))
+        return null
+    return listOf(root)
+}
+
+@Composable
+private fun RestoringSession(modifier: Modifier) {
+    Surface(modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CircularProgressIndicator(Modifier.clearAndSetSemantics {})
+            Text(
+                stringResource(R.string.session_loading),
+                Modifier.announceChanges(),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
 }

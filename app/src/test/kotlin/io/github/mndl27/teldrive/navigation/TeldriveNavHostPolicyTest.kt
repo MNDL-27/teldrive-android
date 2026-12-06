@@ -1,0 +1,52 @@
+package io.github.mndl27.teldrive.navigation
+
+import io.github.mndl27.teldrive.core.session.SessionState
+import io.github.mndl27.teldrive.core.storage.Credential
+import io.github.mndl27.teldrive.core.storage.ServerProfile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TeldriveNavHostPolicyTest {
+    private val profile = ServerProfile(baseUrl = "https://drive.example.com", updatedAtEpochMs = 1)
+    private val signedOut = SessionState.NeedsAuth(profile)
+    private val signedIn = SessionState.Authenticated(profile, Credential.ApiKey("fixture"))
+    private val editing = listOf(AppRoute.Login, AppRoute.Setup(isEdit = true))
+
+    @Test
+    fun offlineGateRoutesEachRestoredState() {
+        assertEquals(AppRoute.Setup(), initialRouteFor(SessionState.NeedsServerSetup))
+        assertEquals(AppRoute.Login, initialRouteFor(signedOut))
+        assertEquals(AppRoute.Files, initialRouteFor(signedIn))
+    }
+
+    @Test
+    fun invalidOrStaleBackStacksCollapseToCurrentSessionRoot() {
+        assertEquals(
+            listOf(AppRoute.Login),
+            reconcileNavigationStack(listOf(AppRoute.Setup()), signedOut),
+        )
+        assertEquals(
+            listOf(AppRoute.Login),
+            reconcileNavigationStack(listOf(AppRoute.Files), signedOut),
+        )
+        assertEquals(
+            listOf(AppRoute.Setup()),
+            reconcileNavigationStack(editing, SessionState.NeedsServerSetup),
+        )
+        assertEquals(listOf(AppRoute.Files), reconcileNavigationStack(editing, signedIn))
+        assertEquals(
+            listOf(AppRoute.Setup()),
+            reconcileNavigationStack(emptyList(), SessionState.NeedsServerSetup),
+        )
+    }
+
+    @Test
+    fun editRemainsOnStackUntilSavedOrPopped() {
+        val updated = signedOut.copy(profile = profile.copy(lastVerifiedVersion = "2.0.14"))
+        assertNull(reconcileNavigationStack(editing, signedOut))
+        assertNull(reconcileNavigationStack(editing, updated))
+        assertNull(reconcileNavigationStack(editing.dropLast(1), updated))
+        assertNull(reconcileNavigationStack(editing.dropLast(1), signedOut))
+    }
+}
