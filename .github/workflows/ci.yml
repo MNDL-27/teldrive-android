@@ -104,7 +104,9 @@ jobs:
           echo "Gradle wrapper verified: $distribution_url"
 
       - name: Run the full Phase 1 gate
-        run: ./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies --no-daemon
+        run: |
+          ./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies --no-daemon \
+            "-PprereleaseBuildNumber=$((GITHUB_RUN_NUMBER + 1))"
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v7

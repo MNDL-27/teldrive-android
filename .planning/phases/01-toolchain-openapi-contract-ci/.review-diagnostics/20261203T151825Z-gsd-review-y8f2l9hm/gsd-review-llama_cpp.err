@@ -1,0 +1,1 @@
+Skipped after discovery: GET http://localhost:8080/v1/models did not return an OpenAI-compatible model list.

@@ -15,27 +15,27 @@ Independent, unofficial Android client for self-hosted **[Teldrive](https://gith
 </div>
 
 > [!IMPORTANT]
-> **Early preview (`0.2.0-debug`):** The current debug build opens a static launch shell displaying `Teldrive Debug`, `Version 0.2.0-debug`, `Target: Teldrive v2.0.14+`, and a Phase 2 placeholder notice while manual launch verification is in progress. Server setup, sign-in, folder browsing, and downloads are still being built.
+> **Early preview** · Teldrive Debug checks and saves a Teldrive 2.0.14 or newer server address and opens the sign-in placeholder. Sign-in, folder browsing, and downloads are planned for later builds.
 
 ## Install
 
 1. Open [GitHub Releases](https://github.com/MNDL-27/teldrive-android/releases) and download `app-debug.apk` from the latest `Teldrive Android @ <sha>` pre-release.
 2. When Android prompts, allow **Install unknown apps** for your browser or file manager and install the APK. Debug builds use application ID `io.github.mndl27.teldrive.debug` and launcher label `Teldrive Debug`, so they install alongside future `Teldrive` (`io.github.mndl27.teldrive`) release builds.
-3. **Obtainium:** Add `https://github.com/MNDL-27/teldrive-android` in [Obtainium](https://github.com/ImranR98/Obtainium) and enable **Include prereleases** (tags use short commit SHAs).
+3. To receive updates, add `https://github.com/MNDL-27/teldrive-android` in Obtainium and enable **Include prereleases**. The release tag matches the installed app version, for example `0.2.0.16-debug`. [Obtainium](https://github.com/ImranR98/Obtainium)
 
 > [!WARNING]
-> **Debug signing key:** Pre-release CI builds are signed with the GitHub Actions runner's default debug keystore (persistent release signing arrives in `v1.0.0`). If Android rejects an in-place upgrade between two debug builds or between a local build and a CI build, uninstall the previous `Teldrive Debug` install first.
+> Earlier GitHub prereleases with commit SHA tags and local debug builds use different signing keys. To switch from one of those builds to the signed prerelease channel, uninstall **Teldrive Debug** once, then install the versioned GitHub APK. Uninstalling clears the app’s local data. Future APKs from the signed channel can update in place.
 
 | Channel | Current status | Notes |
 | :--- | :--- | :--- |
-| GitHub Pre-releases | Available (`0.2.0-debug`) | Auto-published when CI passes on `main` |
+| GitHub Pre-releases | Available | Signed and auto-published when CI passes on `main` |
 | GitHub Releases | Planned (`v1.0.0`) | Signed R8 release APKs + checksums |
 | F-Droid | Planned (`v1.0.0`) | Reproducible metadata (`dependenciesInfo` disabled) |
 
 <details>
 <summary>How pre-release automation works</summary>
 
-When [`.github/workflows/ci.yml`](.github/workflows/ci.yml) succeeds on a `main` push that changes code or build files (`.planning/`-only documentation commits are skipped), [`.github/workflows/release.yml`](.github/workflows/release.yml) downloads the verified `app-debug-apk` artifact and publishes a GitHub Pre-release (`Teldrive Android @ <short_sha>`).
+CI assigns a `versionCode` from the CI run number and includes it in the APK version name. After a successful `main` push with changes outside `.planning/`, the release workflow verifies the APK identity and version, signs the artifact with the dedicated prerelease key, checks its certificate fingerprint, and publishes it using the APK version name as the tag. The key is backed up separately from GitHub Actions. Preserve the key when configuring another runner or repository. [CI workflow](.github/workflows/ci.yml) · [Release workflow](.github/workflows/release.yml)
 
 </details>
 

@@ -3,19 +3,21 @@ status: testing
 phase: 02-storage-session-gate-server-setup
 source: [02-VERIFICATION.md]
 started: 2026-12-06T14:54:34Z
-updated: 2026-12-06T14:54:34Z
+updated: 2026-12-06T16:23:19Z
 ---
 
 # Phase 02 User Acceptance Tests
 
-Install the local build with `adb install -r app/build/outputs/apk/debug/app-debug.apk` and open **Teldrive Debug**.
+Install `app-debug.apk` from the latest versioned GitHub prerelease and open **Teldrive Debug**. If you installed an older prerelease with a commit SHA tag or a locally signed build, uninstall it before switching channels. Uninstalling clears the app’s local data. [GitHub Releases](https://github.com/MNDL-27/teldrive-android/releases) · [Signing conflict investigation](../../debug/phase-02-apk-signing-conflict.md)
+
+For local builds signed with the same debug key as the installed copy, use `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Current Test
 
-number: 1
-name: Live setup, edits, and offline restoration
+number: 2
+name: Large text, keyboard, TalkBack, and rotation
 expected: |
-  The first setup and successful edit show the saved URL on Login. Back discards pending changes. Relaunch restores Login without a Setup flash or a network request.
+  The whole form and actions are reachable. TalkBack reads feedback before its action and announces Cancel connection check. URL text and pending decisions survive rotation, and the probe runs once per attempt.
 awaiting: user response
 
 ## Tests
@@ -25,7 +27,9 @@ awaiting: user response
 Install the Phase 2 debug APK on Android API 26 or later. Connect to a Teldrive 2.0.14+ server, check the saved URL and version, try Change server and Back, then save an edit. Relaunch after stopping the app with the network offline. Check the public HTTP consent card before continuing with a server that uses public HTTP.
 
 expected: The first setup and successful edit show the saved URL on Login. Back discards pending changes. Relaunch restores Login without a Setup flash or a network request.
-result: [pending]
+result: blocked
+blocked_by: server
+reason: "The test server reports Teldrive 1.8.3 at /api/version and returns HTTP 404 at /api/health/live. Retry with a Teldrive 2.0.14 or newer server."
 
 ### 2. Large text, keyboard, TalkBack, and rotation
 
@@ -53,8 +57,8 @@ result: [pending]
 total: 4
 passed: 0
 issues: 0
-pending: 4
+pending: 3
 skipped: 0
-blocked: 0
+blocked: 1
 
 ## Gaps

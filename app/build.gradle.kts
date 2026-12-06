@@ -31,6 +31,8 @@ val teldriveSourceUrl =
 // --- Generated source layout (D-16) ------------------------------------------------
 val openApiGeneratedRoot = layout.buildDirectory.dir("generated/openapi")
 val generatedPackage = "io.github.mndl27.teldrive.data.remote.generated"
+val prereleaseBuildNumber =
+    providers.gradleProperty("prereleaseBuildNumber").map(String::toInt).orNull
 
 android {
     namespace = "io.github.mndl27.teldrive"
@@ -42,14 +44,17 @@ android {
         minSdk = 26
         targetSdk = 36
         buildConfigField("String", "MIN_TELDRIVE_VERSION", "\"$teldriveVersion\"")
-        versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 1
+        versionCode =
+            prereleaseBuildNumber
+                ?: (project.findProperty("versionCode") as? String)?.toIntOrNull()
+                ?: 1
         versionName = project.findProperty("versionName") as? String ?: "0.2.0"
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            versionNameSuffix = prereleaseBuildNumber?.let { ".$it-debug" } ?: "-debug"
         }
         release { isMinifyEnabled = false }
     }

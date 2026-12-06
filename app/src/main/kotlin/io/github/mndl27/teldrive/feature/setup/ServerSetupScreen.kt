@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.mndl27.teldrive.BuildConfig
 import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.UrlValidationError
@@ -243,7 +244,8 @@ private fun setupErrorMessage(error: SetupInlineError): String =
                 ProbeError.DnsFailure -> stringResource(R.string.setup_error_dns)
                 ProbeError.ConnectionRefused -> stringResource(R.string.setup_error_connection)
                 ProbeError.Timeout -> stringResource(R.string.setup_error_timeout)
-                ProbeError.NotFound404 -> stringResource(R.string.setup_error_not_found)
+                ProbeError.NotFound404 ->
+                    stringResource(R.string.setup_error_not_found, BuildConfig.MIN_TELDRIVE_VERSION)
                 ProbeError.InvalidResponse -> stringResource(R.string.setup_error_response)
                 ProbeError.BlockedRedirect -> stringResource(R.string.setup_error_redirect)
                 ProbeError.CleartextConsentRequired,

@@ -116,7 +116,7 @@ Use string resources for the following English copy. `%1$s` is a value inserted 
 | Timeout | The server didn’t respond in time. Check your connection and try again. |
 | TLS certificate error | The server certificate couldn’t be verified. Use an HTTPS address with a trusted certificate. |
 | Local-only TLS alternative | For a local server, you can also enter its HTTP address if available. |
-| Probe returned 404 | The Teldrive health check wasn’t found. Verify the server’s reverse proxy and include its Teldrive subpath. |
+| Probe returned 404 | The server returned HTTP 404 for the Teldrive health check. Make sure your server runs Teldrive %1$s or later. If it does, check the server address, including any subpath, and the reverse proxy. |
 | Invalid health response | The server returned an invalid health response. Check that this address serves Teldrive. |
 | Incompatible version | This server runs Teldrive %1$s. Update it to Teldrive %2$s or later. |
 | Blocked or unusable redirect | The server redirected to an unsupported address. Enter its Teldrive URL directly. |
@@ -127,7 +127,7 @@ Use string resources for the following English copy. `%1$s` is a value inserted 
 | Session expired | Session expired — sign in again |
 | Files | **Files** · Your server is connected. File browsing will be available in a later release. |
 
-Take the minimum version in the incompatible-version message from the app's authoritative compatibility value tied to `api/TELDRIVE_VERSION`. The former Phase 1 version footer is replaced by the setup helper. Error text describes the issue and next action without displaying raw response bodies or embedded credentials.
+Take the minimum version in the incompatible-version and HTTP 404 messages from the app's authoritative compatibility value tied to `api/TELDRIVE_VERSION`. The former Phase 1 version footer is replaced by the setup helper. Error text describes the issue and next action without displaying raw response bodies or embedded credentials.
 
 ## UI Considerations
 

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: "CI run ID on main to publish (defaults to latest green CI run)"
+        description: "CI run ID on main to publish (defaults to the latest successful main push)"
         required: false
         type: string
 
@@ -24,7 +24,7 @@ jobs:
   release:
     name: Publish Debug Pre-release
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -37,47 +37,33 @@ jobs:
       - name: Resolve CI run and check whether release is needed
         id: target
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
-          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          WORKFLOW_RUN_URL: ${{ github.event.workflow_run.html_url }}
-          INPUT_RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
         run: |
           set -euo pipefail
 
-          if [ "$EVENT_NAME" = "workflow_run" ]; then
-            run_id="$WORKFLOW_RUN_ID"
-            head_sha="$WORKFLOW_RUN_SHA"
-            run_url="$WORKFLOW_RUN_URL"
-          else
-            if [ -n "$INPUT_RUN_ID" ]; then
-              if ! [[ "$INPUT_RUN_ID" =~ ^[0-9]+$ ]]; then
-                echo "::error::Invalid run_id: $INPUT_RUN_ID"
-                exit 1
-              fi
-              run_json="$(gh run view "$INPUT_RUN_ID" --json databaseId,workflowName,headBranch,headSha,conclusion,url)"
-              wf_name="$(printf '%s' "$run_json" | jq -r '.workflowName')"
-              branch="$(printf '%s' "$run_json" | jq -r '.headBranch')"
-              conclusion="$(printf '%s' "$run_json" | jq -r '.conclusion')"
-              if [ "$wf_name" != "CI" ] || [ "$branch" != "main" ] || [ "$conclusion" != "success" ]; then
-                echo "::error::Run $INPUT_RUN_ID must be a successful CI run on main (got workflow=$wf_name, branch=$branch, conclusion=$conclusion)"
-                exit 1
-              fi
-            else
-              run_json="$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId,headSha,url | jq '.[0]')"
-              if [ "$run_json" = "null" ] || [ -z "$run_json" ]; then
-                echo "::error::No successful CI run found on main"
-                exit 1
-              fi
-            fi
-            run_id="$(printf '%s' "$run_json" | jq -r '.databaseId')"
-            head_sha="$(printf '%s' "$run_json" | jq -r '.headSha')"
-            run_url="$(printf '%s' "$run_json" | jq -r '.url')"
+          run_id="$RUN_ID"
+          if [ -z "$run_id" ]; then
+            run_id="$(gh run list --workflow ci.yml --event push --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           fi
-
+          if ! [[ "$run_id" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Expected a numeric CI run ID on main"
+            exit 1
+          fi
+          run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/ci.yml" and .head_branch == "main" and
+            .head_repository.full_name == $repo and .conclusion == "success" and
+            (.event == "push" or .event == "workflow_dispatch")
+          ' <<< "$run_json" >/dev/null; then
+            echo "::error::The APK must come from successful CI on this repository’s main branch"
+            exit 1
+          fi
+          head_sha="$(jq -r '.head_sha' <<< "$run_json")"
           short_sha="${head_sha:0:7}"
+          run_url="$(jq -r '.html_url' <<< "$run_json")"
+          version_code="$(jq -r '.run_number + 1' <<< "$run_json")"
 
-          if [ "$EVENT_NAME" = "workflow_run" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
             prev_sha="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].target_commitish // empty')"
             if [ -n "$prev_sha" ]; then
               if [ "$prev_sha" = "$head_sha" ]; then
@@ -97,22 +83,13 @@ jobs:
             fi
           fi
 
-          gradle_kts="$(gh api -H "Accept: application/vnd.github.raw" "repos/${GITHUB_REPOSITORY}/contents/app/build.gradle.kts?ref=${head_sha}")"
-          version_label="$(printf '%s' "$gradle_kts" | python3 -c '
-          import re, sys
-          text = sys.stdin.read()
-          base = re.search(r"^\s*versionName\s*=\s*(?:.*\?:\s*)?\"([^\"]+)\"", text, re.MULTILINE)
-          suffix = re.search(r"^\s*versionNameSuffix\s*=\s*\"([^\"]+)\"", text, re.MULTILINE)
-          print((base.group(1) if base else "0.2.0") + (suffix.group(1) if suffix else "-debug"))
-          ')"
-
           {
             echo "should_release=true"
             echo "run_id=$run_id"
             echo "head_sha=$head_sha"
             echo "short_sha=$short_sha"
             echo "run_url=$run_url"
-            echo "version_label=$version_label"
+            echo "version_code=$version_code"
           } >> "$GITHUB_OUTPUT"
 
       - name: Download verified debug APK artifact
@@ -128,27 +105,85 @@ jobs:
             exit 1
           fi
 
-      - name: Publish GitHub Pre-release
+      - name: Set up JDK 17
         if: steps.target.outputs.should_release == 'true'
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Install Android Build Tools
+        if: steps.target.outputs.should_release == 'true'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'build-tools;36.0.0'
+
+      - name: Read and verify APK version
+        if: steps.target.outputs.should_release == 'true'
+        id: apk
+        env:
+          VERSION_CODE: ${{ steps.target.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          badging="$("$build_tools/aapt" dump badging artifact/app-debug.apk)"
+          apk_code="$(sed -nE "s/^package: name='io\.github\.mndl27\.teldrive\.debug' versionCode='([0-9]+)'.*/\1/p" <<< "$badging")"
+          apk_version="$(sed -nE "s/^package: .* versionName='([^']+)'.*/\1/p" <<< "$badging")"
+          if [[ "$apk_code" != "$VERSION_CODE" ]] || ! [[ "$apk_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\."$VERSION_CODE"-debug$ ]]; then
+            echo "::error::APK package or version does not match the versioned CI build"
+            exit 1
+          fi
+
+          tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.prerelease and (.draft | not)) | .tag_name')"
+          highest_code="$(sed -nE 's/^[0-9]+\.[0-9]+\.[0-9]+\.([1-9][0-9]*)-debug$/\1/p' <<< "$tags" | awk '$1 > max { max = $1 } END { print max + 0 }')"
+          if (( VERSION_CODE <= highest_code )); then
+            echo "::notice::Build $VERSION_CODE is superseded by a published APK at version code $highest_code"
+            exit 0
+          fi
+          echo "version_name=$apk_version" >> "$GITHUB_OUTPUT"
+
+      - name: Sign APK with the prerelease key
+        if: steps.apk.outputs.version_name != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TELDRIVE_PRERELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TELDRIVE_PRERELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::The prerelease signing secrets are missing"
+            exit 1
+          fi
+
+          umask 077
+          key_dir="$(mktemp -d "$RUNNER_TEMP/teldrive-signing.XXXXXXXX")"
+          trap 'rm -rf -- "$key_dir"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key_dir/prerelease.p12"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir -p artifact/signed
+          "$apksigner" sign --ks "$key_dir/prerelease.p12" --ks-key-alias teldrive-prerelease \
+            --ks-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out artifact/signed/app-debug.apk artifact/app-debug.apk
+          signer="$("$apksigner" verify --print-certs artifact/signed/app-debug.apk)"
+          if ! grep -Fxq 'Signer #1 certificate SHA-256 digest: 970d18d2b7fca789eb862393aba09aae545b56611a530c725e79b2b6fdf3c3a6' <<< "$signer"; then
+            echo "::error::APK signer does not match the installed prerelease channel"
+            exit 1
+          fi
+
+      - name: Publish GitHub Pre-release
+        if: steps.apk.outputs.version_name != ''
         env:
           HEAD_SHA: ${{ steps.target.outputs.head_sha }}
           SHORT_SHA: ${{ steps.target.outputs.short_sha }}
           RUN_URL: ${{ steps.target.outputs.run_url }}
-          VERSION_LABEL: ${{ steps.target.outputs.version_label }}
+          VERSION_NAME: ${{ steps.apk.outputs.version_name }}
+          VERSION_CODE: ${{ steps.target.outputs.version_code }}
         run: |
           set -euo pipefail
-          tag="$SHORT_SHA"
           title="Teldrive Android @ ${SHORT_SHA}"
-          notes="$(printf 'Auto-built debug APK from verified CI run.\n\n| | |\n|---|---|\n| Build | `%s` |\n| Commit | `%s` |\n| Version | `%s` |\n| CI Run | %s |\n' "$SHORT_SHA" "$HEAD_SHA" "$VERSION_LABEL" "$RUN_URL")"
-
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" artifact/app-debug.apk --clobber
-            gh release edit "$tag" --prerelease --title "$title" --notes "$notes"
-          else
-            gh release create "$tag" artifact/app-debug.apk \
-              --prerelease \
-              --latest=false \
-              --target "$HEAD_SHA" \
-              --title "$title" \
-              --notes "$notes"
-          fi
+          notes="$(printf 'Signed APK from a verified CI run.\n\n| | |\n|---|---|\n| Commit | `%s` |\n| Version | `%s` |\n| Version code | `%s` |\n| CI run | %s |\n' "$HEAD_SHA" "$VERSION_NAME" "$VERSION_CODE" "$RUN_URL")"
+          gh release create "$VERSION_NAME" artifact/signed/app-debug.apk \
+            --prerelease \
+            --latest=false \
+            --target "$HEAD_SHA" \
+            --title "$title" \
+            --notes "$notes"
