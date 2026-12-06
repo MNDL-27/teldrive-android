@@ -8,6 +8,7 @@ import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.ServerUrlNormalizer
 import io.github.mndl27.teldrive.core.network.UrlValidationError
 import io.github.mndl27.teldrive.core.session.SessionManager
+import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.data.repository.ProbeError
 import io.github.mndl27.teldrive.data.repository.ProbeResult
@@ -139,7 +140,7 @@ internal class ServerSetupViewModel(
             is PendingDecision.CompatibilityWarning -> {
                 state.value = state.value.copy(isSaving = true)
                 viewModelScope.launch(dispatchers.main) {
-                    save(decision.normalized, decision.verifiedVersion)
+                    save(decision.normalized, decision.verifiedVersion, ServerApiFamily.Modern)
                 }
             }
             is PendingDecision.RedirectPrompt -> {
@@ -164,7 +165,7 @@ internal class ServerSetupViewModel(
                 when (result) {
                     is ProbeResult.Ok -> {
                         state.value = current.copy(isSaving = true)
-                        save(normalized, result.version)
+                        save(normalized, result.version, result.apiFamily)
                     }
                     is ProbeResult.Warning -> {
                         state.value =
@@ -192,7 +193,11 @@ internal class ServerSetupViewModel(
             }
     }
 
-    private suspend fun save(normalized: NormalizedServerUrl, version: String?) {
+    private suspend fun save(
+        normalized: NormalizedServerUrl,
+        version: String?,
+        apiFamily: ServerApiFamily,
+    ) {
         try {
             sessionManager.saveProfile(
                 ServerProfile(
@@ -200,6 +205,7 @@ internal class ServerSetupViewModel(
                     allowCleartext = normalized.requiresCleartextConsent,
                     lastVerifiedVersion = version,
                     updatedAtEpochMs = System.currentTimeMillis(),
+                    apiFamily = apiFamily,
                 ),
             )
             saveCompleted = true

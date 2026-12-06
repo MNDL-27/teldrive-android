@@ -2,12 +2,12 @@
 
 # Teldrive Android
 
-Independent, unofficial Android client for self-hosted **[Teldrive](https://github.com/tgdrive/teldrive) `2.0.14+`** servers, built with Jetpack Compose and Material 3 with zero Google Play Services or Firebase dependencies.
+Independent, unofficial Android client for self-hosted **[Teldrive](https://github.com/tgdrive/teldrive) `1.8.3` and `2.0.14+`** servers, built with Jetpack Compose and Material 3 with zero Google Play Services or Firebase dependencies.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/MNDL-27/teldrive-android/ci.yml?branch=main&style=flat&label=CI&labelColor=27303D)](https://github.com/MNDL-27/teldrive-android/actions/workflows/ci.yml)
 [![Pre-release](https://img.shields.io/github/v/release/MNDL-27/teldrive-android?include_prereleases&style=flat&label=pre-release&labelColor=27303D)](https://github.com/MNDL-27/teldrive-android/releases)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=flat&labelColor=27303D)](https://developer.android.com/tools/releases/platforms)
-[![Teldrive 2.0.14+](https://img.shields.io/badge/Teldrive-2.0.14%2B-006494?style=flat&labelColor=27303D)](https://github.com/tgdrive/teldrive)
+[![Teldrive 1.8.3 and 2.0.14+](https://img.shields.io/badge/Teldrive-1.8.3%20%7C%202.0.14%2B-006494?style=flat&labelColor=27303D)](https://github.com/tgdrive/teldrive)
 [![No Play Services](https://img.shields.io/badge/Google%20Play%20Services-none-006A6A?style=flat&labelColor=27303D)](#privacy--security)
 
 [Install](#install) · [Features & Roadmap](#features--roadmap) · [Privacy & Security](#privacy--security) · [Building](#building-from-source) · [Architecture](#architecture--api-contract) · [Support](#support--contributing) · [License](#license)
@@ -15,7 +15,7 @@ Independent, unofficial Android client for self-hosted **[Teldrive](https://gith
 </div>
 
 > [!IMPORTANT]
-> **Early preview** · Teldrive Debug checks and saves a Teldrive 2.0.14 or newer server address and opens the sign-in placeholder. Sign-in, folder browsing, and downloads are planned for later builds.
+> **Early preview** · Teldrive Debug sets up Teldrive 1.8.3 and 2.0.14 or newer servers. The sign-in placeholder shows the saved server address and version and reopens offline. Sign-in, folder browsing, and downloads are planned for later builds.
 
 ## Install
 
@@ -44,9 +44,9 @@ CI assigns a `versionCode` from the CI run number and includes it in the APK ver
 The `v0.2.0` milestone delivers one complete single-server vertical slice (setup, sign-in, browse, download) across four phases:
 
 - [x] **Preview launch shell (`0.2.0-debug`, Phase 1):** Material 3 UI with Android 12+ Dynamic Color and a cloud-blue/teal light and dark fallback, Navigation 3 host, OpenAPI `2.0.14` code generation, and automated CI checks.
-- [ ] **Server setup & encrypted storage (Phase 2):** Enter your base server URL (e.g., `https://drive.example.com`, without `/api`), verify compatibility with Teldrive `2.0.14+`, warn before connecting over remote plain HTTP, and store sessions locally in an encrypted DataStore + Tink AEAD vault.
-- [ ] **Sign-in (Phase 3):** Authenticate via Telegram QR code, **Open in Telegram** deep link, or a Teldrive API key (**Settings → API keys** in the Teldrive Web UI) / Bearer token, with automatic re-auth on `401`.
-- [ ] **Folder browsing & downloads (Phase 4):** Browse nested folders with cursor pagination, pull to refresh, and stream downloads to Android Downloads to open or share.
+- [ ] **Server setup & encrypted storage (Phases 2 and 02.1):** Enter your base server URL (e.g., `https://drive.example.com`, without `/api`). Setup checks Teldrive `1.8.3` and `2.0.14+`, asks before connecting over remote plain HTTP, and saves the selected API family. The credential vault uses DataStore and Tink AEAD.
+- [ ] **Sign-in (Phase 3):** Authenticate via Telegram QR code and the **Open in Telegram** deep link. Teldrive `2.0.14+` also supports an API key (**Settings → API keys** in the Teldrive Web UI) or Bearer token, with automatic re-auth on `401`.
+- [ ] **Folder browsing & downloads (Phase 4):** Browse nested folders, pull to refresh, and stream downloads to Android Downloads to open or share. Modern servers use cursor pagination and `1.8.3` uses numbered pages.
 
 **Later releases (`v0.3.0` to `v1.0.0`):**
 
@@ -57,14 +57,14 @@ The `v0.2.0` milestone delivers one complete single-server vertical slice (setup
 
 ### Server compatibility & non-goals
 
-- **Requires Teldrive `2.0.14+`:** Legacy Teldrive `1.x` (`1.8.x`) backends are not supported; see upstream's [v1 migration guide](https://tgdrive.github.io/teldrive/deployment/v1-migration). Note that Teldrive `2.x` mounts its rewritten OpenAPI routes under `/api/v1/...`, which is unrelated to Teldrive `1.x`.
+- **Setup supports Teldrive `1.8.3` and `2.0.14+`:** Setup checks `/api/health/live` first and checks `/api/version` if the health endpoint returns HTTP 404. Include any reverse-proxy subpath in the server address.
 - **Android support:** Requires Android 8.0+ (`minSdk` 26), targeting SDK 36 (compiled against SDK 37.1 for Compose UI 1.13.0).
 - **Explicit non-goals for `v0.2.0`:** Google Play Services, Firebase, deprecated `EncryptedSharedPreferences`, and public-share browsing (`PublicSharesApi`) are excluded.
 
 ## Privacy & Security
 
 - **Zero proprietary trackers:** No Google Play Services, Firebase, Play analytics, or ad/crash SDKs are bundled.
-- **Direct to your server:** Traffic goes only to the Teldrive host you configure. In `0.2.0-debug`, the app makes no network calls and stores no credentials yet.
+- **Direct to your server:** Setup probes your configured server directly without sending credentials.
 - **Local credential & backup hardening:** Phase 2 encrypts secrets locally with DataStore + Tink AEAD (never deprecated `EncryptedSharedPreferences`). Android cloud/ADB backups are disabled, and debug HTTP logs redact `Authorization`, `X-Api-Key`, `Cookie`, and `Set-Cookie`.
 - **LAN HTTP vs. internet HTTPS:** Plain HTTP is allowed in the Android manifest so arbitrary home LAN IPs (`192.168.x.x`), `.local`/`.lan` hostnames, and Tailscale nodes work out of the box. For internet-facing deployments, always use HTTPS (matching upstream Teldrive's guidance); Phase 2 asks for explicit confirmation before connecting to remote non-HTTPS URLs.
 - **Upstream data reminder:** Your Teldrive server stores metadata in PostgreSQL and payloads in Telegram. Respect Telegram's terms and API limits and keep independent backups of important data.

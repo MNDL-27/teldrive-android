@@ -246,8 +246,17 @@ private fun setupErrorMessage(error: SetupInlineError): String =
                 ProbeError.ConnectionRefused -> stringResource(R.string.setup_error_connection)
                 ProbeError.Timeout -> stringResource(R.string.setup_error_timeout)
                 ProbeError.NotFound404 ->
-                    stringResource(R.string.setup_error_not_found, BuildConfig.MIN_TELDRIVE_VERSION)
-                ProbeError.InvalidResponse -> stringResource(R.string.setup_error_response)
+                    stringResource(
+                        R.string.setup_error_not_found,
+                        SUPPORTED_LEGACY_VERSION,
+                        BuildConfig.MIN_TELDRIVE_VERSION,
+                    )
+                ProbeError.InvalidResponse ->
+                    stringResource(
+                        R.string.setup_error_response,
+                        SUPPORTED_LEGACY_VERSION,
+                        BuildConfig.MIN_TELDRIVE_VERSION,
+                    )
                 ProbeError.BlockedRedirect -> stringResource(R.string.setup_error_redirect)
                 ProbeError.CleartextConsentRequired,
                 is ProbeError.OtherHttpOrNetwork -> stringResource(R.string.setup_error_network)
