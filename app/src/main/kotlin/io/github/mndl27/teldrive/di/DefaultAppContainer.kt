@@ -1,9 +1,19 @@
 package io.github.mndl27.teldrive.di
 
+import android.content.Context
 import io.github.mndl27.teldrive.BuildConfig
 import io.github.mndl27.teldrive.core.dispatchers.DefaultDispatcherProvider
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.NetworkConfig
+import io.github.mndl27.teldrive.core.network.interceptors.AuthInterceptor
+import io.github.mndl27.teldrive.core.network.interceptors.DynamicBaseUrlInterceptor
+import io.github.mndl27.teldrive.core.session.SessionManager
+import io.github.mndl27.teldrive.core.storage.AeadProvider
+import io.github.mndl27.teldrive.core.storage.AndroidTinkAeadProvider
+import io.github.mndl27.teldrive.core.storage.CredentialStore
+import io.github.mndl27.teldrive.core.storage.ProfileStore
+import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 import okhttp3.CookieJar
@@ -18,23 +28,28 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 /**
  * Production [AppContainer] owning the shared JSON, HTTP and Retrofit configuration.
  *
- * The container is deliberately context-free: Android and pure-JVM unit tests construct the very
- * same instance with the same defaults, so the behaviour exercised by the JVM tests is the
- * behaviour the application ships. An Android `Context` is introduced only when the first
- * Android-backed dependency needs one.
- *
- * @param dispatchers the coroutine dispatchers handed to repositories and ViewModels.
- * @param debug when `true`, requests and responses are logged at
- *   [HttpLoggingInterceptor.Level.HEADERS] with every sensitive header redacted.
- * @param logger the sink for the debug HTTP log. Tests pass a capturing logger to observe the
- *   redaction, and `debug = false` exercises the release branch.
+ * Android-backed dependencies and HTTP clients are initialized lazily.
  */
 class DefaultAppContainer
 internal constructor(
     override val dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
-    debug: Boolean = BuildConfig.DEBUG,
-    logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
+    private val debug: Boolean = BuildConfig.DEBUG,
+    private val logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
+    private val storageDirProvider: () -> File = { error("Storage directory is unavailable") },
+    private val aeadProvider: AeadProvider? = null,
 ) : AppContainer {
+    constructor(
+        applicationContext: Context,
+        dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
+        debug: Boolean = BuildConfig.DEBUG,
+        logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
+    ) : this(
+        dispatchers,
+        debug,
+        logger,
+        { File(applicationContext.filesDir, "datastore") },
+        AndroidTinkAeadProvider(applicationContext, dispatchers),
+    )
 
     /**
      * Shared `kotlinx.serialization` configuration for every generated DTO.
@@ -49,70 +64,110 @@ internal constructor(
         coerceInputValues = true
     }
 
-    /**
-     * Shared unauthenticated HTTP client.
-     *
-     * The client stores no cookies, follows redirects, and applies the shared timeouts. It is
-     * created lazily so that launching the application does not initialize the TLS providers or
-     * open a connection.
-     */
+    override val profileStore: ProfileStore by lazy {
+        ProfileStore.create({ File(storageDirProvider(), "profiles.pb") }, json, dispatchers)
+    }
+
+    override val credentialStore: CredentialStore by lazy {
+        CredentialStore(
+            { File(storageDirProvider(), "credentials.pb") },
+            json,
+            requireNotNull(aeadProvider),
+            dispatchers,
+        )
+    }
+
+    override val sessionManager: SessionManager by lazy {
+        SessionManager(profileStore, credentialStore, dispatchers)
+    }
+
+    override val serverHealthRepository: ServerHealthRepository by lazy {
+        ServerHealthRepository(::createProbeRetrofit, dispatchers)
+    }
+
     override val baseOkHttpClient: OkHttpClient by lazy {
-        val userAgentInterceptor = Interceptor { chain ->
-            chain.proceed(
-                chain
-                    .request()
-                    .newBuilder()
-                    .header("User-Agent", NetworkConfig.userAgent(BuildConfig.VERSION_NAME))
-                    .build(),
-            )
-        }
-        OkHttpClient.Builder()
-            .cookieJar(CookieJar.NO_COOKIES)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .connectTimeout(NetworkConfig.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(NetworkConfig.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .writeTimeout(NetworkConfig.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .addInterceptor(userAgentInterceptor)
-            .apply {
-                if (debug) {
-                    addInterceptor(
-                        HttpLoggingInterceptor(logger).apply {
-                            level = HttpLoggingInterceptor.Level.HEADERS
-                            NetworkConfig.REDACTED_HEADERS.forEach { redactHeader(it) }
-                        },
-                    )
-                }
-            }
+        baseClientBuilder().followRedirects(true).followSslRedirects(true).withLogging().build()
+    }
+
+    override val authenticatedOkHttpClient: OkHttpClient by lazy {
+        baseClientBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addInterceptor(DynamicBaseUrlInterceptor(sessionManager))
+            .addInterceptor(AuthInterceptor(sessionManager))
+            .withLogging()
             .build()
     }
 
-    /**
-     * Creates a Retrofit instance for [baseUrl].
-     *
-     * The base URL is parsed as an [okhttp3.HttpUrl] so that only a well-formed HTTP or HTTPS URL
-     * is accepted, and a missing trailing slash is added because Retrofit requires a base URL that
-     * ends with `/`.
-     *
-     * @param baseUrl the configured Teldrive server base.
-     */
-    override fun createRetrofit(baseUrl: String): Retrofit {
-        val url = baseUrl.toHttpUrl()
-        require(url.query == null) {
-            "The Teldrive server base must not contain a query string: $baseUrl"
+    override val probeOkHttpClient: OkHttpClient by lazy {
+        val timeout = NetworkConfig.PROBE_TIMEOUT_SECONDS
+        baseClientBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(timeout, TimeUnit.SECONDS)
+            .readTimeout(timeout, TimeUnit.SECONDS)
+            .writeTimeout(timeout, TimeUnit.SECONDS)
+            .callTimeout(timeout, TimeUnit.SECONDS)
+            .withLogging()
+            .build()
+    }
+
+    private fun baseClientBuilder(): OkHttpClient.Builder =
+        OkHttpClient.Builder()
+            .cookieJar(CookieJar.NO_COOKIES)
+            .connectTimeout(NetworkConfig.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(NetworkConfig.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(NetworkConfig.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .addInterceptor(
+                Interceptor { chain ->
+                    val request =
+                        chain
+                            .request()
+                            .newBuilder()
+                            .header("User-Agent", NetworkConfig.userAgent(BuildConfig.VERSION_NAME))
+                            .build()
+                    chain.proceed(request)
+                },
+            )
+
+    private fun OkHttpClient.Builder.withLogging(): OkHttpClient.Builder = apply {
+        if (debug) {
+            addInterceptor(
+                HttpLoggingInterceptor(logger).apply {
+                    level = HttpLoggingInterceptor.Level.HEADERS
+                    NetworkConfig.REDACTED_HEADERS.forEach(::redactHeader)
+                },
+            )
         }
-        require(url.fragment == null) {
-            "The Teldrive server base must not contain a fragment: $baseUrl"
+    }
+
+    override fun createRetrofit(baseUrl: String): Retrofit =
+        createRetrofit(baseUrl, baseOkHttpClient)
+
+    override fun createProbeRetrofit(baseUrl: String): Retrofit =
+        createRetrofit(baseUrl, probeOkHttpClient)
+
+    private val authenticatedRetrofit by lazy {
+        createRetrofit(NetworkConfig.AUTHENTICATED_BASE_URL, authenticatedOkHttpClient)
+    }
+
+    override fun createAuthenticatedRetrofit(): Retrofit = authenticatedRetrofit
+
+    override fun <T> createAuthenticatedApi(serviceClass: Class<T>): T =
+        createAuthenticatedRetrofit().create(serviceClass)
+
+    private fun createRetrofit(baseUrl: String, client: OkHttpClient): Retrofit {
+        val url = baseUrl.toHttpUrl()
+        require(url.query == null) { "The Teldrive server base must not contain a query string" }
+        require(url.fragment == null) { "The Teldrive server base must not contain a fragment" }
+        require(url.encodedUsername.isEmpty() && url.encodedPassword.isEmpty()) {
+            "The Teldrive server base must not contain sign-in details"
         }
         val normalized =
-            if (url.encodedPath.endsWith("/")) {
-                url
-            } else {
-                url.newBuilder().addPathSegment("").build()
-            }
+            if (url.encodedPath.endsWith("/")) url else url.newBuilder().addPathSegment("").build()
         return Retrofit.Builder()
             .baseUrl(normalized)
-            .client(baseOkHttpClient)
+            .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
     }

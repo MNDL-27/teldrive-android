@@ -28,14 +28,8 @@ package io.github.mndl27.teldrive.core.network
  *
  * ## Redirect policy
  *
- * Phase 1's base client carries unauthenticated traffic only and follows redirects per `D-22`.
- * Before Phase 2 attaches an API key or a bearer token, the authenticated client must be derived
- * separately with `followRedirects(false)` and `followSslRedirects(false)`. When an endpoint
- * genuinely requires a redirect, the response location is resolved and reissued only if its scheme,
- * host and port match the origin the credential was configured for. Phase 2 exercises cross-origin
- * and HTTPS-to-HTTP responses in JVM tests before credentials are enabled on that path. OkHttp
- * strips `Authorization` automatically when the origin changes but retains `X-Api-Key`, so the API
- * key needs its own guard.
+ * The unauthenticated base client follows redirects. The runtime and health probe clients disable
+ * automatic redirects so requests cannot forward credentials or bypass setup confirmation.
  */
 object NetworkConfig {
 
@@ -46,6 +40,16 @@ object NetworkConfig {
      * this placeholder fails fast instead of reaching a real host.
      */
     const val PLACEHOLDER_BASE_URL = "https://placeholder.invalid/"
+    const val AUTHENTICATED_BASE_URL = "${PLACEHOLDER_BASE_URL}api/"
+    const val PROBE_TIMEOUT_SECONDS = 10L
+
+    fun isUnauthenticatedApiRoute(path: String): Boolean =
+        path == "/health/live" ||
+            path == "/health/ready" ||
+            path == "/v1/auth/refresh" ||
+            path.startsWith("/v1/auth/telegram/") ||
+            path.startsWith("/v1/auth/cookie/") ||
+            path.startsWith("/v1/public/")
 
     /** Connect timeout for new connections, in seconds. */
     const val CONNECT_TIMEOUT_SECONDS = 15L

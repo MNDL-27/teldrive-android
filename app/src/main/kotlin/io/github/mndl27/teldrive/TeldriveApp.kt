@@ -33,6 +33,6 @@ class TeldriveApp : Application() {
                 StrictMode.VmPolicy.Builder().detectLeakedClosableObjects().penaltyLog().build(),
             )
         }
-        container = DefaultAppContainer()
+        container = DefaultAppContainer(this)
     }
 }

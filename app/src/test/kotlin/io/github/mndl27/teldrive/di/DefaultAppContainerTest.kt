@@ -2,11 +2,16 @@ package io.github.mndl27.teldrive.di
 
 import io.github.mndl27.teldrive.BuildConfig
 import io.github.mndl27.teldrive.core.network.NetworkConfig
+import io.github.mndl27.teldrive.core.storage.Credential
+import io.github.mndl27.teldrive.core.storage.DEFAULT_PROFILE_ID
+import io.github.mndl27.teldrive.core.storage.ServerProfile
+import io.github.mndl27.teldrive.core.storage.TestAeadProvider
 import io.github.mndl27.teldrive.data.remote.generated.api.FilesApi
 import io.github.mndl27.teldrive.data.remote.generated.api.SystemApi
 import io.github.mndl27.teldrive.data.remote.generated.model.FileKind
 import io.github.mndl27.teldrive.data.remote.generated.model.HealthStatus
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -25,7 +30,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
  * Pure-JVM contract tests for the production [DefaultAppContainer].
@@ -38,6 +45,66 @@ import org.junit.Test
  * direct OkHttp calls close their response explicitly.
  */
 class DefaultAppContainerTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun productionClientsApplyRedirectPolicyAndRedactInjectedCredentials() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val log = RecordingLogger()
+            var storageReads = 0
+            val container =
+                DefaultAppContainer(
+                    debug = true,
+                    logger = log,
+                    aeadProvider = TestAeadProvider(),
+                    storageDirProvider = {
+                        storageReads++
+                        temporary.root
+                    },
+                )
+            assertEquals(0, storageReads)
+            assertTrue(container.baseOkHttpClient.followRedirects)
+            assertTrue(container.baseOkHttpClient.followSslRedirects)
+            val probe = container.probeOkHttpClient
+            assertFalse(probe.followRedirects)
+            assertFalse(probe.followSslRedirects)
+            assertEquals(10000, probe.callTimeoutMillis)
+            assertEquals(0, storageReads)
+            val auth = container.authenticatedOkHttpClient
+            assertFalse(auth.followRedirects)
+            assertFalse(auth.followSslRedirects)
+            assertEquals(
+                NetworkConfig.AUTHENTICATED_BASE_URL,
+                container.createAuthenticatedRetrofit().baseUrl().toString(),
+            )
+            val session = container.sessionManager
+            session.saveProfile(
+                ServerProfile(baseUrl = server.url("/proxy").toString(), updatedAtEpochMs = 1),
+            )
+            val generation = requireNotNull(session.requestSnapshot()).profileGeneration
+            for ((credential, header, value) in
+                listOf(
+                    Triple(Credential.ApiKey("derived-key"), "X-Api-Key", "derived-key"),
+                    Triple(
+                        Credential.TokenPair("derived-token"),
+                        "Authorization",
+                        "Bearer derived-token",
+                    ),
+                )) {
+                assertTrue(session.saveCredential(DEFAULT_PROFILE_ID, generation, credential))
+                server.enqueue(MockResponse(body = FILES_BODY))
+                val response = container.createAuthenticatedApi<FilesApi>().listFiles()
+                assertTrue(response.isSuccessful)
+                val request = server.takeRequestWithin()
+                assertEquals("/proxy/api/v1/files", request.url.encodedPath)
+                assertEquals(value, request.headers[header])
+                assertTrue(log.text().contains("$header: ██"))
+                assertFalse(log.text().contains(value))
+            }
+            assertTrue(log.text().contains("/proxy/api/v1/files"))
+        }
+    }
 
     @Test
     fun jsonIgnoresUnknownKeysAndCoercesAnUnknownEnumValueToItsDefault() {

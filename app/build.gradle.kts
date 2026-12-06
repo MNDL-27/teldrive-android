@@ -272,6 +272,22 @@ val verifyFossDependencies =
         }
     }
 
+// Local unit tests have no Android AssetManager. Run the matching OkHttp JVM
+// artifact so same-domain redirect tests can use its classpath suffix database.
+val okHttpJvmForUnitTests =
+    configurations.create("okHttpJvmForUnitTests") {
+        isCanBeConsumed = false
+        isTransitive = false
+    }
+
+androidComponents.onVariants { variant ->
+    variant.hostTests.values.forEach { hostTest ->
+        hostTest.configureTestTask { test ->
+            test.classpath = files(okHttpJvmForUnitTests) + test.classpath
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -299,4 +315,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver3)
+    testImplementation(libs.okhttp.tls)
+    add(
+        okHttpJvmForUnitTests.name,
+        "com.squareup.okhttp3:okhttp-jvm:${libs.versions.okhttp.get()}@jar",
+    )
 }

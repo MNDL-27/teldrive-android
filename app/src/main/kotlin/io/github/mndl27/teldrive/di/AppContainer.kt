@@ -2,6 +2,10 @@ package io.github.mndl27.teldrive.di
 
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.NetworkConfig
+import io.github.mndl27.teldrive.core.session.SessionManager
+import io.github.mndl27.teldrive.core.storage.CredentialStore
+import io.github.mndl27.teldrive.core.storage.ProfileStore
+import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -26,12 +30,25 @@ interface AppContainer {
      * Shared base HTTP client.
      *
      * The client is unauthenticated: it carries no credentials and stores no cookies. The
-     * authenticated client is derived separately once Phase 2 introduces credentials.
+     * authenticated client uses the saved server and credential policy.
      */
     val baseOkHttpClient: OkHttpClient
 
     /** Coroutine dispatchers available to repositories and ViewModels. */
     val dispatchers: DispatcherProvider
+
+    val profileStore: ProfileStore
+    val credentialStore: CredentialStore
+    val sessionManager: SessionManager
+    val serverHealthRepository: ServerHealthRepository
+    val authenticatedOkHttpClient: OkHttpClient
+    val probeOkHttpClient: OkHttpClient
+
+    fun createProbeRetrofit(baseUrl: String): Retrofit
+
+    fun createAuthenticatedRetrofit(): Retrofit
+
+    fun <T> createAuthenticatedApi(serviceClass: Class<T>): T
 
     /**
      * Creates a Retrofit instance for [baseUrl].
@@ -65,3 +82,6 @@ interface AppContainer {
 inline fun <reified T> AppContainer.createApi(
     baseUrl: String = NetworkConfig.PLACEHOLDER_BASE_URL,
 ): T = createApi(T::class.java, baseUrl)
+
+inline fun <reified T> AppContainer.createAuthenticatedApi(): T =
+    createAuthenticatedApi(T::class.java)
