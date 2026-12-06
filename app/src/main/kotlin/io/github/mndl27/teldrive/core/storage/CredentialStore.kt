@@ -8,6 +8,7 @@ import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.security.ProviderException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -196,6 +197,8 @@ class CredentialStore(
             } catch (e: GeneralSecurityException) {
                 e
             } catch (e: IOException) {
+                e
+            } catch (e: ProviderException) {
                 e
             }
     }

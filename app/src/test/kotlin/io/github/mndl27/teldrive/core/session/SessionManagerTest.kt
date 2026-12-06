@@ -42,7 +42,7 @@ class SessionManagerTest {
     @Test
     fun derivesAllGateStatesOfflineAcrossRestarts() = runTest {
         withSession { session, _ ->
-            assertEquals(SessionState.Loading, session.state.value)
+            assertEquals(SessionState.Loading, session.sessionState.value)
             assertNull(session.requestSnapshot())
             session.await<SessionState.NeedsServerSetup>()
             session.saveProfile(profile)
@@ -137,10 +137,10 @@ class SessionManagerTest {
             session.consumeSessionExpiredNotice()
             assertEquals(
                 SessionState.NeedsAuth(profile),
-                session.state.first { it == SessionState.NeedsAuth(profile) },
+                session.sessionState.first { it == SessionState.NeedsAuth(profile) },
             )
             session.onUnauthorized(current)
-            assertEquals(SessionState.NeedsAuth(profile), session.state.value)
+            assertEquals(SessionState.NeedsAuth(profile), session.sessionState.value)
         }
     }
 
@@ -159,7 +159,7 @@ class SessionManagerTest {
         )
 
     private suspend inline fun <reified T : SessionState> SessionManager.await(): T =
-        state.first { it is T } as T
+        sessionState.first { it is T } as T
 
     private suspend fun TestScope.withSession(
         block: suspend (SessionManager, CredentialStore) -> Unit,

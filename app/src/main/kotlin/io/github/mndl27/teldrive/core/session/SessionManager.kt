@@ -44,7 +44,7 @@ class SessionManager(
 
     private val sessionMutex = Mutex()
     private val projection = MutableStateFlow(Projection())
-    val state: StateFlow<SessionState> =
+    val sessionState: StateFlow<SessionState> =
         projection.map { it.state() }.stateIn(scope, SharingStarted.Eagerly, SessionState.Loading)
 
     init {
