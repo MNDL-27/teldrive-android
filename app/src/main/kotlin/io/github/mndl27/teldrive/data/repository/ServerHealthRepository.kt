@@ -4,6 +4,9 @@ import io.github.mndl27.teldrive.BuildConfig
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.ServerUrlNormalizer
+import io.github.mndl27.teldrive.core.storage.ServerApiFamily
+import io.github.mndl27.teldrive.data.remote.LegacyVersionApi
+import io.github.mndl27.teldrive.data.remote.LegacyVersionResponse
 import io.github.mndl27.teldrive.data.remote.generated.api.SystemApi
 import io.github.mndl27.teldrive.data.remote.generated.model.HealthStatus
 import java.io.IOException
@@ -12,13 +15,17 @@ import java.net.ConnectException
 import java.net.UnknownHostException
 import java.security.cert.CertPathValidatorException
 import javax.net.ssl.SSLException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import retrofit2.Response
 import retrofit2.Retrofit
 
+internal const val SUPPORTED_LEGACY_VERSION = "1.8.3"
+
 sealed interface ProbeResult {
-    data class Ok(val version: String) : ProbeResult
+    data class Ok(val version: String, val apiFamily: ServerApiFamily) : ProbeResult
 
     data class Warning(
         val version: String?,
@@ -33,6 +40,8 @@ sealed interface ProbeResult {
 
 sealed interface ProbeError {
     data class IncompatibleVersion(val actualVersion: String, val minVersion: String) : ProbeError
+
+    data class UnsupportedLegacyVersion(val actualVersion: String) : ProbeError
 
     data object NotFound404 : ProbeError
 
@@ -66,8 +75,16 @@ class ServerHealthRepository(
                 return@withContext ProbeResult.Error(ProbeError.CleartextConsentRequired)
             }
             try {
-                val api = createProbeRetrofit(normalized.probeBaseUrl).create(SystemApi::class.java)
-                evaluate(api.healthLive())
+                val retrofit = createProbeRetrofit(normalized.probeBaseUrl)
+                val health = retrofit.create(SystemApi::class.java).healthLive()
+                if (health.code() == 404) {
+                    health.errorBody()?.close()
+                    currentCoroutineContext().ensureActive()
+                    val legacy = retrofit.create(LegacyVersionApi::class.java).version()
+                    evaluateLegacy(legacy, normalized)
+                } else {
+                    evaluateHealth(health, normalized)
+                }
             } catch (_: SerializationException) {
                 ProbeResult.Error(ProbeError.InvalidResponse)
             } catch (_: UnknownHostException) {
@@ -85,20 +102,13 @@ class ServerHealthRepository(
             }
         }
 
-    private fun evaluate(response: Response<HealthStatus>): ProbeResult {
-        response.errorBody()?.close()
-        val status = response.code()
-        if (status in 300..399) {
-            val target =
-                ServerUrlNormalizer.normalizeRedirectTarget(
-                    response.headers()["Location"],
-                    response.raw().request.url,
-                )
-            return if (target == null) ProbeResult.Error(ProbeError.BlockedRedirect)
-            else ProbeResult.RedirectSuggested(target.baseUrl)
+    private fun evaluateHealth(
+        response: Response<HealthStatus>,
+        normalized: NormalizedServerUrl,
+    ): ProbeResult {
+        evaluateHttpFailure(response, normalized)?.let {
+            return it
         }
-        if (status == 404) return ProbeResult.Error(ProbeError.NotFound404)
-        if (!response.isSuccessful) return ProbeResult.Error(ProbeError.OtherHttpOrNetwork(status))
         val health = response.body() ?: return ProbeResult.Error(ProbeError.InvalidResponse)
         val version = health.version.trim()
         val parsed = versionComponents(version)
@@ -110,7 +120,48 @@ class ServerHealthRepository(
         val degraded = health.status == HealthStatus.Status.DEGRADED
         return if (degraded || parsed == null) {
             ProbeResult.Warning(version.ifEmpty { null }, degraded, parsed == null)
-        } else ProbeResult.Ok(version)
+        } else ProbeResult.Ok(version, ServerApiFamily.Modern)
+    }
+
+    private fun evaluateLegacy(
+        response: Response<LegacyVersionResponse>,
+        normalized: NormalizedServerUrl,
+    ): ProbeResult {
+        evaluateHttpFailure(response, normalized)?.let {
+            return it
+        }
+        val version =
+            response.body()?.version ?: return ProbeResult.Error(ProbeError.InvalidResponse)
+        val unprefixed =
+            if (version.startsWith('v', ignoreCase = true)) version.drop(1) else version
+        return when {
+            unprefixed == SUPPORTED_LEGACY_VERSION ->
+                ProbeResult.Ok(version, ServerApiFamily.Legacy183)
+            versionComponents(version) != null ->
+                ProbeResult.Error(ProbeError.UnsupportedLegacyVersion(version))
+            else -> ProbeResult.Error(ProbeError.InvalidResponse)
+        }
+    }
+
+    private fun evaluateHttpFailure(
+        response: Response<*>,
+        normalized: NormalizedServerUrl,
+    ): ProbeResult? {
+        if (response.isSuccessful) return null
+        response.errorBody()?.close()
+        val status = response.code()
+        if (status in 300..399) {
+            val target =
+                ServerUrlNormalizer.normalizeRedirectTarget(
+                    response.headers()["Location"],
+                    response.raw().request.url,
+                )
+            return if (target == null || target.baseUrl == normalized.baseUrl) {
+                ProbeResult.Error(ProbeError.BlockedRedirect)
+            } else ProbeResult.RedirectSuggested(target.baseUrl)
+        }
+        return if (status == 404) ProbeResult.Error(ProbeError.NotFound404)
+        else ProbeResult.Error(ProbeError.OtherHttpOrNetwork(status))
     }
 
     private companion object {

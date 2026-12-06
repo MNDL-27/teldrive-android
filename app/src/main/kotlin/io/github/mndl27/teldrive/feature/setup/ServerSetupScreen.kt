@@ -45,6 +45,7 @@ import io.github.mndl27.teldrive.core.ui.announceChanges
 import io.github.mndl27.teldrive.core.ui.isolatedUrl
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.data.repository.ProbeError
+import io.github.mndl27.teldrive.data.repository.SUPPORTED_LEGACY_VERSION
 
 @Composable
 internal fun ServerSetupScreen(
@@ -255,6 +256,13 @@ private fun setupErrorMessage(error: SetupInlineError): String =
                         R.string.setup_error_version,
                         failure.actualVersion,
                         failure.minVersion,
+                    )
+                is ProbeError.UnsupportedLegacyVersion ->
+                    stringResource(
+                        R.string.setup_error_legacy_version,
+                        failure.actualVersion,
+                        SUPPORTED_LEGACY_VERSION,
+                        BuildConfig.MIN_TELDRIVE_VERSION,
                     )
                 is ProbeError.TlsCertificateError -> {
                     val message = stringResource(R.string.setup_error_tls)

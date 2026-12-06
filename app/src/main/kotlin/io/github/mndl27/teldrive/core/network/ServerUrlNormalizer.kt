@@ -34,6 +34,7 @@ object ServerUrlNormalizer {
     private val nonWebScheme = Regex("^(mailto|javascript|data|file|ftp):", RegexOption.IGNORE_CASE)
     private val portPattern = Regex("[0-9]+")
     private const val HEALTH_SUFFIX = "/api/health/live"
+    private const val VERSION_SUFFIX = "/api/version"
 
     fun normalize(rawInput: String): NormalizationResult {
         val text = rawInput.trim()
@@ -124,7 +125,9 @@ object ServerUrlNormalizer {
         if (target.host != requestUrl.host && !sameRegistrableDomain(target, requestUrl)) {
             return null
         }
-        val path = target.encodedPath.trimEnd('/').removeSuffix(HEALTH_SUFFIX)
+        val probeSuffix =
+            if (requestUrl.encodedPath.endsWith(VERSION_SUFFIX)) VERSION_SUFFIX else HEALTH_SUFFIX
+        val path = target.encodedPath.trimEnd('/').removeSuffix(probeSuffix)
         val candidate = target.newBuilder().encodedPath(path.ifEmpty { "/" }).build().toString()
         return (normalize(candidate) as? NormalizationResult.Valid)?.normalized
     }

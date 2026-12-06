@@ -34,6 +34,7 @@
     <string name="setup_error_not_found">The server returned HTTP 404 for the Teldrive health check. Make sure your server runs Teldrive %1$s or later. If it does, check the server address, including any subpath, and the reverse proxy.</string>
     <string name="setup_error_response">The server returned an invalid health response. Check that this address serves Teldrive.</string>
     <string name="setup_error_version">This server runs Teldrive %1$s. Update it to Teldrive %2$s or later.</string>
+    <string name="setup_error_legacy_version">This server reports Teldrive %1$s. Connect to a server running Teldrive %2$s or update this server to %3$s or later.</string>
     <string name="setup_error_redirect">The server redirected to an unsupported address. Enter its Teldrive URL directly.</string>
     <string name="setup_error_network">Couldn’t reach the Teldrive health check. Check the server address and try again.</string>
     <string name="setup_error_save">Couldn’t save the server settings. Try connecting again.</string>
