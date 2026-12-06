@@ -338,6 +338,8 @@ app/src/main/kotlin/io/github/mndl27/teldrive/
 
 ### Pattern 4: `DynamicBaseUrlInterceptor` & `AuthInterceptor` Ordering (`D-14`–`D-18`)
 
+The checked-in Phase 1 `baseOkHttpClient` follows both general and cross-scheme redirects (`DefaultAppContainer.kt:71–72`). Explicitly set both flags to `false` when building the Phase 2 authenticated and setup probe clients so they implement D-18. Keep the Phase 1 base client behavior for its existing callers.
+
 **Interceptor chain order on `authenticatedOkHttpClient` (`followRedirects(false)`, `followSslRedirects(false)`):**
 1. `User-Agent` interceptor (from `baseOkHttpClient`)
 2. `DynamicBaseUrlInterceptor` (rewrites `https://placeholder.invalid/api/...` -> `<profile.baseUrl>/api/...`)
