@@ -2,12 +2,12 @@
 
 ## Overview
 
-Four-day MVP-0 vertical slice for a FOSS native Android client targeting Teldrive v2.0.x. The milestone delivers setup → auth → browse → download on a single server, then defers browsing polish, background transfers, and multi-profile/LAN/TOFU/proxy features to later milestones.
+MVP-0 delivers setup → auth → browse → download for a single Teldrive 1.8.3 or 2.0.14+ server. Browsing polish, background transfers, multiple profiles, LAN failover, TOFU, and proxy headers follow in later milestones.
 
 ## v0.2.0 — MVP-0 Vertical Slice
 
 **Status:** In Progress
-**Milestone Goal:** Deliver a credible, end-to-end single-server Android client: configure a Teldrive v2.0.14+ server, authenticate via QR/Telegram deep link or API key, browse nested folders with cursor pagination, and download a file to Android Downloads.
+**Milestone Goal:** Configure a Teldrive 1.8.3 or 2.0.14+ server, sign in with Telegram QR, browse nested folders, and download a file to Android Downloads. The modern API also supports API key or Bearer JWT sign-in and cursor pagination.
 
 ### Phase 1: Toolchain, OpenAPI Contract & CI
 
@@ -61,32 +61,51 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 02-03-PLAN.md — Build the setup screens and wire the Navigation 3 session gate
 
+### Phase 02.1: Teldrive 1.8.3 Setup Compatibility (INSERTED)
+
+**Goal:** Detect Teldrive 1.8.3 during setup and persist which API family future sign-in and file operations should use.
+**Requirements**: LEGACY-01
+**Depends on:** Phase 2
+**Success Criteria**:
+  1. A 2.0.14+ server uses the modern health probe. A 404 on that probe triggers the unauthenticated version check at the same API base, and a valid 1.8.3 response reaches sign-in with the saved URL and version.
+  2. Unsupported legacy versions and invalid probe responses leave the profile unchanged and give the user a useful error. Setup keeps the existing cleartext, redirect, and cancellation rules.
+  3. An offline app restart restores the saved API family and sign-in without probing. Changing the API family at the same URL clears the previous session.
+**Plans:** 1/1 plans executed
+
+**Verification:** Device UAT pending
+
+Plans:
+- [x] 02.1-01-PLAN.md — Detect Teldrive 1.8.3 and persist its API family
+
 ### Phase 3: Authentication Flow
 
-**Goal:** Implement HTTP QR start and polling with a Telegram deep link, plus an API key/JWT fallback, persisting credentials securely and routing to the file browser on success.
-**Requirements**: AUTH-01, AUTH-02, AUTH-03
-**Depends on:** Phase 2
+**Goal:** Implement sign-in for both API families with encrypted credential persistence and navigation to the file browser. Modern servers use HTTP QR start and polling or an API key/JWT. Teldrive 1.8.3 uses its WebSocket QR flow.
+**Requirements**: AUTH-01, AUTH-02, AUTH-03, LEGACY-02
+**Depends on:** Phase 02.1
 **Success Criteria**:
   1. A MockWebServer test drives `Connecting → QrReady(deepLink) → Authenticated(token)` using the start response (`201`) and poll responses (`202` pending, `200` token pair). Expiry, cancellation, and failed requests leave the UI in a recoverable state.
   2. On device, signing in via **Open in Telegram** or API key persists the encrypted credential and routes to the root folder.
   3. A `401` during or after login triggers re-auth without losing the saved server profile.
+  4. The 1.8.3 flow uses the saved server URL and verified WebSocket protocol, completes the HTTP session exchange, and encrypts the resulting session credential. Device testing covers QR sign-in and re-authentication.
 **Plans**: TBD
 
 Plans:
 - [ ] 03-01: Implement an HTTP QR adapter preserving start and poll status codes and Telegram deep-link state
 - [ ] 03-02: Build LoginScreen and LoginViewModel with QR, Telegram, and API key paths
 - [ ] 03-03: Wire credential persistence and post-auth navigation
+- [ ] Legacy work to plan with Phase 3: Implement the 1.8.3 WebSocket QR and session exchange adapter
 
 ### Phase 4: Folder Browsing, Downloads & E2E
 
-**Goal:** Deliver the end-to-end MVP-0 loop: browse root and nested folders with opaque cursor pagination, download files to MediaStore, open/share them, and verify session persistence and sign-out.
-**Requirements**: ARCH-03, FILES-01, FILES-02, FILES-03, SESSION-01
+**Goal:** Browse and download on both API families using the appropriate pagination and authenticated download endpoint. Verify opening and sharing downloads, session persistence, and sign-out.
+**Requirements**: ARCH-03, FILES-01, FILES-02, FILES-03, SESSION-01, LEGACY-03
 **Depends on:** Phase 3
 **Success Criteria**:
   1. MockWebServer test confirms `FileRepository` paginates two or more cursor pages with zero duplicate items. It maps generated DTOs to immutable domain models inside `data/`.
   2. On device: fresh install → server URL → sign in via Telegram or API key → drill into nested folders → navigate back → download a file → open/share it.
   3. Kill and relaunch keeps the session; revoking the session routes back to Login; sign out clears credentials while change-server resets the profile.
   4. Downloads work on API 26–28 via the documented fallback, or `minSdk` is explicitly raised.
+  5. A Teldrive 1.8.3 device test confirms QR sign-in, root and nested browsing, loading multiple pages, and an authenticated download through the same app UI.
 **Plans**: TBD
 
 Plans:
@@ -94,6 +113,7 @@ Plans:
 - [ ] 04-02: Implement StreamDownloader with MediaStore/FileProvider integration
 - [ ] 04-03: Build FilesScreen/FilesViewModel with drill-down, pagination, refresh, and download
 - [ ] 04-04: Run the MVP-0 device E2E and session-persistence checks
+- [ ] Legacy work to plan with Phase 4: Map 1.8.3 page listings and stream downloads with a profile-scoped credential
 
 ## Future Milestones (Post-MVP-0)
 

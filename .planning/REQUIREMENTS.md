@@ -5,7 +5,7 @@
 
 ## v0.2.0 Requirements (MVP-0)
 
-Requirements for the four-day MVP-0 vertical slice. Each maps to a roadmap phase.
+Requirements for MVP-0. Each maps to a roadmap phase.
 
 ### Toolchain & Architecture
 
@@ -19,6 +19,7 @@ Requirements for the four-day MVP-0 vertical slice. Each maps to a roadmap phase
 
 - [ ] **SETUP-01**: User can add a Teldrive server with normalized URL input, a `GET /health/live` compatibility probe using the response's `version` field, and warnings for incompatible versions or cleartext remote HTTP.
 - [ ] **SETUP-02**: The server profile persists across app restarts and process death.
+- [ ] **LEGACY-01**: User can add a Teldrive 1.8.3 server. The app detects it via `GET /api/version` when the modern health route is missing and persists the selected API family across offline restarts. Switching API family at the same URL clears the old session.
 - [ ] **SESSION-01**: Session persists across app restart; sign-out clears credentials; change-server resets the saved profile.
 
 ### Authentication
@@ -26,12 +27,14 @@ Requirements for the four-day MVP-0 vertical slice. Each maps to a roadmap phase
 - [ ] **AUTH-01**: User can sign in by scanning a QR code or opening a `tg://login` deep link in Telegram, using HTTP QR start and poll at `/v1/auth/telegram/qr/start` and `/v1/auth/telegram/qr/poll`. The UI waits on `202 Accepted` and completes login on `200 OK` with a token pair.
 - [ ] **AUTH-02**: User can sign in directly with an `X-Api-Key` or Bearer JWT.
 - [ ] **AUTH-03**: A `401` clears only the tagged profile's credential and returns the UI to sign-in while preserving the server profile.
+- [ ] **LEGACY-02**: User can sign in to Teldrive 1.8.3 with Telegram QR via its WebSocket flow. The app encrypts the resulting session, limits it to the selected profile and origin, and recovers from expiration or cancellation.
 
 ### Files & Downloads
 
 - [ ] **FILES-01**: User can browse root and nested folders with breadcrumbs and back navigation.
 - [ ] **FILES-02**: File listings support opaque cursor pagination and pull-to-refresh without duplicate items.
 - [ ] **FILES-03**: User can download a file to Android Downloads and open/share it via `FileProvider`.
+- [ ] **LEGACY-03**: User can browse root and nested folders and stream downloads from a Teldrive 1.8.3 server using its page-based listings and authenticated download route.
 
 ## Future Requirements (v0.3.0+)
 
@@ -78,7 +81,6 @@ Explicitly excluded from the project.
 
 | Feature | Reason |
 |---------|--------|
-| Teldrive v1.8.3 compatibility | Superseded by v2.0.x; maintaining both contracts doubles API and auth surface. |
 | Google Play Services, Firebase, proprietary analytics | Violates the FOSS/F-Droid distribution goal. |
 | `EncryptedSharedPreferences` | Deprecated for this use; DataStore + Tink is the chosen path. |
 | Global trust-all SSL or disabled hostname verification | Security regression; custom trust must be per endpoint and explicitly approved. |
@@ -96,20 +98,23 @@ Explicitly excluded from the project.
 | SETUP-01 | Phase 2 | Pending |
 | SETUP-02 | Phase 2 | Pending |
 | ARCH-02 | Phase 2 | Pending |
+| LEGACY-01 | Phase 02.1 | Pending |
 | AUTH-01 | Phase 3 | Pending |
 | AUTH-02 | Phase 3 | Pending |
 | AUTH-03 | Phase 3 | Pending |
+| LEGACY-02 | Phase 3 | Pending |
 | ARCH-03 | Phase 4 | Pending |
 | FILES-01 | Phase 4 | Pending |
 | FILES-02 | Phase 4 | Pending |
 | FILES-03 | Phase 4 | Pending |
 | SESSION-01 | Phase 4 | Pending |
+| LEGACY-03 | Phase 4 | Pending |
 
 **Coverage:**
-- v0.2.0 requirements: 13 total
-- Mapped to phases: 13
+- v0.2.0 requirements: 16 total
+- Mapped to phases: 16
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-02*
-*Last updated: 2026-12-03 after the Phase 1 plan review.*
+*Last updated 2026-12-07 to add support for Teldrive 1.8.3.*

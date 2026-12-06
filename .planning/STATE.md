@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.2.0
 milestone_name: MVP-0 Vertical Slice
-current_phase: 02
-current_phase_name: Storage, Session Gate & Server Setup
+current_phase: "02.1"
+current_phase_name: Teldrive 1.8.3 Setup Compatibility
 status: verifying
-stopped_at: Phase 02 implemented and awaiting device UAT
-last_updated: "2026-12-06T14:54:34Z"
-last_activity: 2026-12-06
-last_activity_desc: Phase 02 automated verification complete
-state_head: 3df8c82a697ee04491bfbd5acd8eac73cea7cffb
+stopped_at: Phase 02.1 implemented and awaiting legacy and modern setup device UAT
+last_updated: "2026-12-06T23:42:45.716Z"
+last_activity: 2026-12-07
+last_activity_desc: 52 JVM tests and the Android build gates passed. Legacy and modern setup device UAT remains pending.
+state_head: 412ff27511d5f19b4f3d692073769bb0207a9f7a
 progress:
-  total_phases: 4
+  total_phases: 5
   completed_phases: 0
-  total_plans: 10
-  completed_plans: 10
+  total_plans: 11
+  completed_plans: 11
   percent: 0
 ---
 
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** Phase 02 — Run device UAT for storage, session recovery, and server setup
+**Current focus:** Phase 02.1 — Verify Teldrive 1.8.3 and modern setup on device
 
 ## Current Position
 
-Phase: 02 (Storage, Session Gate & Server Setup) — DEVICE UAT PENDING
-Plan: 4 of 4
-Total Plans in Phase: 4
-Status: Implementation and automated verification complete
-Last activity: 2026-12-06 — Phase 02 automated verification complete
-Last Activity Description: 44 JVM tests passed and debug APK assembled
+Phase: 02.1 (Teldrive 1.8.3 Setup Compatibility)
+Plan: 1 of 1
+Total Plans in Phase: 1
+Status: Verifying
+Last activity: 2026-12-07 — Phase 02.1 automated verification complete
+Last Activity Description: 52 JVM tests and the Android build gates passed. Legacy and modern setup device UAT remains pending.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -104,6 +104,7 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 01]: Exempted only io/github/mndl27/teldrive/data/ from the generated-type check — the plan allows exactly that package path, and the guard matches the full path segment so a sibling directory cannot slip through
 - [Phase 01]: Kept the CI job single and least-privilege — the workflow stayed read-only (contents: read), added no release action, and only gained triggers and artifact uploads
 - [Phase 01]: Added .kotlin/ to .gitignore — the Kotlin DSL writes .kotlin/sessions/*.salive while compiling build scripts, and that local-only artifact must never reach the repository
+- [Phase 02.1]: Target Teldrive 1.8.3 and 2.0.14+ in the same app, superseding the original v2-only scope. — The user needs the existing 1.8.3 server. Setup records the API family so sign-in and file operations can use the appropriate contract.
 
 ### Pending Todos
 
@@ -112,8 +113,12 @@ None yet.
 ### Blockers/Concerns
 
 - **Android build:** Resolved in Plan 01-06 — CI run 47298147778 is green on the exact PR head `ad36ee6` with the full JDK 17 gate, and the `app-debug-apk` / `build-reports` artifacts are attached to it. The remaining checkpoint is the on-device launch (D-32): the host has no Android SDK platform or device, so the user installs the APK and confirms the setup screen.
-- **Backend contract:** Confirm the local Teldrive instance runs v2.0.14+ and vendor its OpenAPI spec before building auth/file flows.
 - **Download fallback:** Decide whether to support API 26–28 downloads or raise `minSdk`; the plan currently targets `minSdk 26`.
+- Phase 02 modern setup UAT needs a Teldrive 2.0.14+ instance. Phase 02.1 legacy setup can use the existing 1.8.3 server.
+
+### Roadmap Evolution
+
+- Phase 02.1 inserted after Phase 2: Teldrive 1.8.3 Setup Compatibility (URGENT)
 
 ## Deferred Items
 
@@ -125,6 +130,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-06T14:54:34Z
-Stopped at: Phase 02 device UAT pending
-Resume file: .planning/phases/02-storage-session-gate-server-setup/02-UAT.md
+Last session: 2026-12-06T23:42:43.691Z
+Stopped at: Phase 02.1 implemented and awaiting legacy and modern setup device UAT
+Resume file: .planning/phases/02.1-teldrive-1-8-3-setup-compatibility/02.1-UAT.md

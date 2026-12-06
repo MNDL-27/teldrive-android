@@ -41,7 +41,7 @@ CI assigns a `versionCode` from the CI run number and includes it in the APK ver
 
 ## Features & Roadmap
 
-The `v0.2.0` milestone delivers one complete single-server vertical slice (setup, sign-in, browse, download) across four phases:
+The `v0.2.0` milestone delivers setup, sign-in, folder browsing, and downloads for one configured server.
 
 - [x] **Preview launch shell (`0.2.0-debug`, Phase 1):** Material 3 UI with Android 12+ Dynamic Color and a cloud-blue/teal light and dark fallback, Navigation 3 host, OpenAPI `2.0.14` code generation, and automated CI checks.
 - [ ] **Server setup & encrypted storage (Phases 2 and 02.1):** Enter your base server URL (e.g., `https://drive.example.com`, without `/api`). Setup checks Teldrive `1.8.3` and `2.0.14+`, asks before connecting over remote plain HTTP, and saves the selected API family. The credential vault uses DataStore and Tink AEAD.
