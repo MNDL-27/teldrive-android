@@ -18,7 +18,30 @@ class ProfileStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
-    fun restoresProfileAndGenerationAcrossProcessRestart() = runTest {
+    fun opensProfileJsonWrittenBeforeApiFamilyWasAdded() = runTest {
+        val file = File(temporary.root, "profiles.pb")
+        file.writeText(
+            """{"profiles":{"default":{"baseUrl":"https://example.com/proxy","lastVerifiedVersion":"2.0.14","updatedAtEpochMs":42}},"generation":7}""",
+        )
+        val dispatchers = testDispatchers(StandardTestDispatcher(testScheduler))
+        val job = SupervisorJob()
+        try {
+            val store = ProfileStore.create({ file }, Json, dispatchers, job)
+            val expected =
+                ServerProfile(
+                    baseUrl = "https://example.com/proxy",
+                    lastVerifiedVersion = "2.0.14",
+                    updatedAtEpochMs = 42,
+                    apiFamily = ServerApiFamily.Modern,
+                )
+            assertEquals(ProfileSnapshot(expected, 7, 0), store.snapshot.first())
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun restoresLegacyProfileAndGenerationAcrossProcessRestart() = runTest {
         val file = File(temporary.root, "profiles.pb")
         val dispatchers = testDispatchers(StandardTestDispatcher(testScheduler))
         val firstJob = SupervisorJob()
@@ -26,8 +49,9 @@ class ProfileStoreTest {
             ServerProfile(
                 baseUrl = "http://public.example/proxy",
                 allowCleartext = true,
-                lastVerifiedVersion = "2.0.14",
+                lastVerifiedVersion = "v1.8.3",
                 updatedAtEpochMs = 42,
+                apiFamily = ServerApiFamily.Legacy183,
             )
         val first = ProfileStore.create({ file }, Json, dispatchers, firstJob)
         assertNull(first.snapshot.first().profile)

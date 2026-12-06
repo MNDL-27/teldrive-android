@@ -64,7 +64,11 @@ class SessionManager(
             sessionMutex.withLock {
                 val existing = profileStore.readSnapshot().profile
                 try {
-                    if (existing?.baseUrl != profile.baseUrl) {
+                    if (
+                        existing == null ||
+                            existing.baseUrl != profile.baseUrl ||
+                            existing.apiFamily != profile.apiFamily
+                    ) {
                         credentialStore.clear(profile.profileId)
                         consumeSessionExpiredNotice()
                     }

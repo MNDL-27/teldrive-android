@@ -4,6 +4,7 @@ import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.CredentialStore
 import io.github.mndl27.teldrive.core.storage.DEFAULT_PROFILE_ID
 import io.github.mndl27.teldrive.core.storage.ProfileStore
+import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.core.storage.TestAeadProvider
 import io.github.mndl27.teldrive.core.storage.testDispatchers
@@ -99,6 +100,28 @@ class SessionManagerTest {
             session.saveProfile(different)
             assertEquals(SessionState.NeedsAuth(different), session.await<SessionState.NeedsAuth>())
             assertFalse(session.saveCredential(DEFAULT_PROFILE_ID, original.profileGeneration, key))
+        }
+    }
+
+    @Test
+    fun changingApiFamilyAtSameUrlInvalidatesPreviousSessionAcrossRestarts() = runTest {
+        val legacy =
+            profile.copy(lastVerifiedVersion = "v1.8.3", apiFamily = ServerApiFamily.Legacy183)
+        withSession { session, credentials ->
+            session.saveProfile(profile)
+            val original = installKey(session)
+            session.saveProfile(legacy)
+
+            assertEquals(SessionState.NeedsAuth(legacy), session.await<SessionState.NeedsAuth>())
+            assertNull(credentials.snapshot.first().credential)
+            assertNotEquals(
+                original.profileGeneration,
+                session.requestSnapshot()!!.profileGeneration,
+            )
+            assertFalse(session.saveCredential(DEFAULT_PROFILE_ID, original.profileGeneration, key))
+        }
+        withSession { session, _ ->
+            assertEquals(SessionState.NeedsAuth(legacy), session.await<SessionState.NeedsAuth>())
         }
     }
 

@@ -16,12 +16,19 @@ import kotlinx.serialization.json.Json
 const val DEFAULT_PROFILE_ID = "default"
 
 @Serializable
+enum class ServerApiFamily {
+    Modern,
+    Legacy183,
+}
+
+@Serializable
 data class ServerProfile(
     val profileId: String = DEFAULT_PROFILE_ID,
     val baseUrl: String,
     val allowCleartext: Boolean = false,
     val lastVerifiedVersion: String? = null,
     val updatedAtEpochMs: Long,
+    val apiFamily: ServerApiFamily = ServerApiFamily.Modern,
 )
 
 @Serializable
