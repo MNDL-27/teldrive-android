@@ -158,9 +158,14 @@ internal fun initialRouteFor(state: SessionState): AppRoute =
 internal fun reconcileNavigationStack(current: List<NavKey>, state: SessionState): List<AppRoute>? {
     if (state == SessionState.Loading) return null
     val root = initialRouteFor(state)
-    if (current.size == 1 && current.first() == root) return null
-    if (root == AppRoute.Login && current == listOf(AppRoute.Login, AppRoute.Setup(true)))
+    if (current.firstOrNull() != root) return listOf(root)
+    if (current.size == 1) return null
+    // Compare route keys directly because NavBackStack uses identity equality.
+    if (
+        root == AppRoute.Login && current.size == 2 && current[1] == AppRoute.Setup(isEdit = true)
+    ) {
         return null
+    }
     return listOf(root)
 }
 

@@ -1,5 +1,6 @@
 package io.github.mndl27.teldrive.navigation
 
+import androidx.navigation3.runtime.NavBackStack
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.ServerProfile
@@ -48,5 +49,15 @@ class TeldriveNavHostPolicyTest {
         assertNull(reconcileNavigationStack(editing, updated))
         assertNull(reconcileNavigationStack(editing.dropLast(1), updated))
         assertNull(reconcileNavigationStack(editing.dropLast(1), signedOut))
+    }
+
+    @Test
+    fun changeServerKeepsEditOnTheNavigationBackStack() {
+        val backStack = NavBackStack<AppRoute>(AppRoute.Login)
+        backStack.add(AppRoute.Setup(isEdit = true))
+        assertNull(reconcileNavigationStack(backStack, signedOut))
+
+        backStack.removeAt(backStack.lastIndex)
+        assertNull(reconcileNavigationStack(backStack, signedOut))
     }
 }
