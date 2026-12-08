@@ -5,10 +5,10 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: "02.1"
 current_phase_name: Teldrive 1.8.3 Setup Compatibility
 status: verifying
-stopped_at: Phase 02.1 implemented and awaiting legacy and modern setup device UAT
+stopped_at: Phase 02.1 legacy 1.8.3 setup UAT passed on device; modern 2.0.14+ setup UAT pending
 last_updated: "2026-12-06T23:42:45.716Z"
 last_activity: 2026-12-07
-last_activity_desc: 52 JVM tests and the Android build gates passed. Legacy and modern setup device UAT remains pending.
+last_activity_desc: 52 JVM tests and the Android build gates passed. Legacy 1.8.3 setup UAT passed on device (APK 0.2.0.17-debug); modern 2.0.14+ setup UAT pending.
 state_head: 412ff27511d5f19b4f3d692073769bb0207a9f7a
 progress:
   total_phases: 5
@@ -34,7 +34,7 @@ Plan: 1 of 1
 Total Plans in Phase: 1
 Status: Verifying
 Last activity: 2026-12-07 — Phase 02.1 automated verification complete
-Last Activity Description: 52 JVM tests and the Android build gates passed. Legacy and modern setup device UAT remains pending.
+Last Activity Description: 52 JVM tests and the Android build gates passed. Legacy 1.8.3 setup UAT passed on device (APK 0.2.0.17-debug); modern 2.0.14+ setup UAT pending.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -114,7 +114,7 @@ None yet.
 
 - **Android build:** Resolved in Plan 01-06 — CI run 47298147778 is green on the exact PR head `ad36ee6` with the full JDK 17 gate, and the `app-debug-apk` / `build-reports` artifacts are attached to it. The remaining checkpoint is the on-device launch (D-32): the host has no Android SDK platform or device, so the user installs the APK and confirms the setup screen.
 - **Download fallback:** Decide whether to support API 26–28 downloads or raise `minSdk`; the plan currently targets `minSdk 26`.
-- Phase 02 modern setup UAT needs a Teldrive 2.0.14+ instance. Phase 02.1 legacy setup can use the existing 1.8.3 server.
+- Phase 02.1 legacy 1.8.3 setup UAT passed on device. Phase 02 modern setup UAT still needs a Teldrive 2.0.14+ instance.
 
 ### Roadmap Evolution
 
@@ -131,5 +131,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-06T23:42:43.691Z
-Stopped at: Phase 02.1 implemented and awaiting legacy and modern setup device UAT
+Stopped at: Phase 02.1 legacy 1.8.3 setup UAT passed on device; modern 2.0.14+ setup UAT pending
 Resume file: .planning/phases/02.1-teldrive-1-8-3-setup-compatibility/02.1-UAT.md
