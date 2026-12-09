@@ -104,6 +104,33 @@ class SessionManager(
             }
         }
 
+    /** Clears the stored credential but keeps the server profile, so the gate asks for sign-in. */
+    suspend fun signOut(profileId: String = DEFAULT_PROFILE_ID) =
+        withContext(dispatchers.io) {
+            sessionMutex.withLock {
+                try {
+                    credentialStore.clear(profileId)
+                    consumeSessionExpiredNotice()
+                } finally {
+                    withContext(NonCancellable) { refresh() }
+                }
+            }
+        }
+
+    /** Clears both the credential and the server profile, returning the app to server setup. */
+    suspend fun resetServer(profileId: String = DEFAULT_PROFILE_ID) =
+        withContext(dispatchers.io) {
+            sessionMutex.withLock {
+                try {
+                    credentialStore.clear(profileId)
+                    profileStore.clear(profileId)
+                    consumeSessionExpiredNotice()
+                } finally {
+                    withContext(NonCancellable) { refresh() }
+                }
+            }
+        }
+
     suspend fun onUnauthorized(
         profileId: String,
         sentCredential: Credential,

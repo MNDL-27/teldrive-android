@@ -1,5 +1,7 @@
 package io.github.mndl27.teldrive.core.network
 
+import okhttp3.HttpUrl
+
 /**
  * Shared HTTP defaults and the audited Teldrive `2.0.14` contract boundary.
  *
@@ -49,7 +51,27 @@ object NetworkConfig {
             path == "/v1/auth/refresh" ||
             path.startsWith("/v1/auth/telegram/") ||
             path.startsWith("/v1/auth/cookie/") ||
-            path.startsWith("/v1/public/")
+            path.startsWith("/v1/public/") ||
+            path == "/version" ||
+            path == "/auth/ws" ||
+            path == "/auth/login" ||
+            path.startsWith("/shares/")
+
+    /**
+     * Canonical `scheme://host[:port]` identity of this URL.
+     *
+     * Both [io.github.mndl27.teldrive.core.network.interceptors.AuthInterceptor] and the `1.8.3`
+     * repository bind `LegacySessionCookie` credentials to this key, so scheme, host casing, IPv6
+     * brackets, and default ports normalize identically on both sides.
+     */
+    internal fun HttpUrl.originKey(): String =
+        newBuilder()
+            .encodedPath("/")
+            .query(null)
+            .fragment(null)
+            .build()
+            .toString()
+            .removeSuffix("/")
 
     /** Connect timeout for new connections, in seconds. */
     const val CONNECT_TIMEOUT_SECONDS = 15L

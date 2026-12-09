@@ -87,13 +87,21 @@ Plans:
   2. On device, signing in via **Open in Telegram** or API key persists the encrypted credential and routes to the root folder.
   3. A `401` during or after login triggers re-auth without losing the saved server profile.
   4. The 1.8.3 flow uses the saved server URL and verified WebSocket protocol, completes the HTTP session exchange, and encrypts the resulting session credential. Device testing covers QR sign-in and re-authentication.
-**Plans**: TBD
+**Plans**: 5 plans
 
 Plans:
-- [ ] 03-01: Implement an HTTP QR adapter preserving start and poll status codes and Telegram deep-link state
-- [ ] 03-02: Build LoginScreen and LoginViewModel with QR, Telegram, and API key paths
-- [ ] 03-03: Wire credential persistence and post-auth navigation
-- [ ] Legacy work to plan with Phase 3: Implement the 1.8.3 WebSocket QR and session exchange adapter
+**Wave 1**
+- [ ] 03-01-PLAN.md — Implement LegacySessionCookie, SessionManager sign-out/reset, serialized 401 refresh & cookie isolation in AuthInterceptor, AuthModels, and ZXing QrCodeEncoder
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-02-PLAN.md — Implement Teldrive 2.0.14+ ModernAuthRepository (Key/JWT verify, TokenRefreshGateway, HTTP QR start/poll & 2FA)
+- [ ] 03-03-PLAN.md — Implement Teldrive 1.8.3 LegacyAuthRepository (/api/auth/ws WebSocket QR & 2FA, /api/auth/login cookie exchange & session check)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-04-PLAN.md — Wire DI clients/repositories in DefaultAppContainer, add Phase 3 strings, and build FilesPlaceholder UAT controls
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-05-PLAN.md — Build LoginViewModel and LoginScreen, wire TeldriveNavHost, retire LoginPlaceholderScreen, and run Phase 3 CI gate
 
 ### Phase 4: Folder Browsing, Downloads & E2E
 

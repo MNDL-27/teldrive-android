@@ -604,16 +604,16 @@ fun copyLoginLink(context: Context, uri: String) {
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Network (`IOException`) failure during `POST /v1/auth/refresh` (`D-10`):**
    - What we know: HTTP `401`/non-2xx/malformed refresh response unambiguously rejects the session and clears credentials (`NeedsAuth` + `"Session expired — sign in again"`).
    - What's unclear: If the device drops Wi-Fi *after* receiving an API `401` and the immediate `POST /v1/auth/refresh` hits a transient `IOException`, should it keep the token (letting the next request retry refresh) or clear it immediately?
-   - Recommendation: Follow `D-10` literally ("if refresh fails (including `401`)... clear only the matching credential") for HTTP errors, invalid payloads, and `IOException` (except `CancellationException`/`InterruptedException`), so the user never gets trapped behind a known-rejected access token when offline/flaky, while documenting both behaviors in unit tests.
+   - **RESOLVED (`03-01` & `03-02`):** Follow `D-10` literally ("if refresh fails (including `401`)... clear only the matching credential") for HTTP errors, invalid payloads, blocked redirects, and `IOException`, while propagating `CancellationException` / `InterruptedException` without clearing. Covered in `AuthInterceptorTest` and `ModernAuthRepositoryTest`.
 
 2. **Server-side rate limit (`429`) during Modern QR polling:**
    - What we know: `api/teldrive.openapi.yaml:204-209` includes `429` on `/v1/auth/telegram/qr/poll`.
-   - Recommendation: Use a clean `2_000L` ms default poll interval (injectable in `ModernAuthRepository` for fast JVM tests) and honor a bounded `Retry-After` (up to `10s`, max 1–2 backoffs) or treat persistent `429` as recoverable poll failure (`Retry QR sign-in`), preventing polling storms.
+   - **RESOLVED (`03-02`):** Use an injectable `pollIntervalMs = 2_000L` default (fast-overridden in JVM tests); on HTTP `429`, honor integer `Retry-After` clamped to `1..10s` (default `5s` when absent/invalid) for up to 2 consecutive retries before emitting recoverable poll failure (`Retry QR sign-in`). Covered in `ModernAuthRepositoryTest`.
 
 ---
 

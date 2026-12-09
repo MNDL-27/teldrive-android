@@ -56,6 +56,36 @@ class CredentialStoreTest {
     }
 
     @Test
+    fun legacySessionCookieRoundTripsEncryptedAndKeepsLegacySerialNameStable() = runTest {
+        val dispatchers = testDispatchers(StandardTestDispatcher(testScheduler))
+        val file = File(temporary.root, "credentials.pb")
+        val aeadProvider = TestAeadProvider()
+        val cookie =
+            Credential.LegacySessionCookie(
+                accessToken = "fixture-legacy-cookie",
+                boundOrigin = "https://legacy.example:8443",
+            )
+        val firstJob = SupervisorJob()
+        val first = CredentialStore({ file }, Json, aeadProvider, dispatchers, firstJob)
+        val generation = first.save(DEFAULT_PROFILE_ID, cookie)
+        firstJob.cancelAndJoin()
+
+        assertFalse(file.readBytes().decodeToString().contains(cookie.accessToken))
+        assertEquals("LegacySessionCookie([redacted])", cookie.toString())
+        val encoded = Json.encodeToString(Credential.serializer(), cookie)
+        assertTrue(encoded, encoded.startsWith("""{"type":"legacy_cookie""""))
+        val secondJob = SupervisorJob()
+        val reopened = CredentialStore({ file }, Json, aeadProvider, dispatchers, secondJob)
+        try {
+            assertEquals(CredentialSnapshot(cookie, generation), reopened.snapshot.first())
+            assertTrue(reopened.clearIfMatches(DEFAULT_PROFILE_ID, cookie, generation))
+            assertFalse(reopened.clearIfMatches(DEFAULT_PROFILE_ID, cookie, generation))
+        } finally {
+            secondJob.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun recoversWhenCiphertextIsTamperedOrKeyChangesAndAcceptsFreshCredential() = runTest {
         val dispatchers = testDispatchers(StandardTestDispatcher(testScheduler))
         val credential = Credential.ApiKey("fixture-secret")

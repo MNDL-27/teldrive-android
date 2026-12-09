@@ -167,6 +167,31 @@ class SessionManagerTest {
         }
     }
 
+    @Test
+    fun signOutKeepsProfileAndResetServerReturnsToSetup() = runTest {
+        withSession { session, credentials ->
+            session.saveProfile(profile)
+            installKey(session)
+            session.signOut()
+            assertEquals(SessionState.NeedsAuth(profile), session.await<SessionState.NeedsAuth>())
+            assertNull(credentials.snapshot.first().credential)
+
+            assertTrue(
+                session.saveCredential(
+                    DEFAULT_PROFILE_ID,
+                    session.requestSnapshot()!!.profileGeneration,
+                    key,
+                ),
+            )
+            session.await<SessionState.Authenticated>()
+            session.resetServer()
+            session.await<SessionState.NeedsServerSetup>()
+            assertNull(session.requestSnapshot()!!.profile)
+            assertNull(credentials.snapshot.first().credential)
+        }
+        withSession { session, _ -> session.await<SessionState.NeedsServerSetup>() }
+    }
+
     private suspend fun installKey(session: SessionManager): ActiveRequestSnapshot {
         val before = session.requestSnapshot()!!
         assertTrue(session.saveCredential(DEFAULT_PROFILE_ID, before.profileGeneration, key))
