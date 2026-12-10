@@ -140,9 +140,24 @@ class ModernAuthRepositoryTest {
             server.useHttps(certificates.sslSocketFactory())
             saveServer(server)
 
+            val unrelatedCertificate = HeldCertificate.Builder().build().certificate
+            val clientCertificates =
+                HandshakeCertificates.Builder().addTrustedCertificate(unrelatedCertificate).build()
+            val client =
+                container.authenticatedOkHttpClient
+                    .newBuilder()
+                    .dns { listOf(server.socketAddress.address) }
+                    .sslSocketFactory(
+                        clientCertificates.sslSocketFactory(),
+                        clientCertificates.trustManager,
+                    )
+                    .build()
+            val retrofit = container.createAuthenticatedRetrofit().newBuilder().client(client).build()
             val result =
-                repository().verifyPersonalCredential(PersonalCredentialType.ApiKey, "candidate")
+                repository(createAuthenticatedRetrofit = { retrofit })
+                    .verifyPersonalCredential(PersonalCredentialType.ApiKey, "candidate")
             assertTrue(
+                "Expected a TLS certificate failure, received $result",
                 result is AuthResult.Failure && result.failure is AuthFailure.TlsCertificateError,
             )
         }
