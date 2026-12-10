@@ -6,27 +6,58 @@ import io.github.mndl27.teldrive.core.network.TokenRefreshGateway
 import io.github.mndl27.teldrive.core.network.TokenRefreshResult
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.data.model.AuthFailure
+import io.github.mndl27.teldrive.data.model.AuthQrEvent
 import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.model.PersonalCredentialType
 import io.github.mndl27.teldrive.data.model.VerifiedSessionUser
 import io.github.mndl27.teldrive.data.remote.ModernAuthManualApi
 import io.github.mndl27.teldrive.data.remote.generated.api.AccountApi
 import io.github.mndl27.teldrive.data.remote.generated.api.AuthenticationApi
+import io.github.mndl27.teldrive.data.remote.generated.model.ErrorEnvelope
 import io.github.mndl27.teldrive.data.remote.generated.model.RefreshTokenRequest
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramPasswordVerifyRequest
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramQRLoginPollRequest
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramQRLoginResponse
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramQRLoginState
 import io.github.mndl27.teldrive.data.remote.generated.model.TokenPair
 import io.github.mndl27.teldrive.data.remote.generated.model.UserProfile
 import java.io.IOException
 import java.security.cert.CertPathValidatorException
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import java.util.UUID
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import retrofit2.Response
 import retrofit2.Retrofit
+
+data class ModernQrSessionStart(
+    val flowId: String,
+    val qrUrl: String?,
+    val stateRequiresPassword: Boolean,
+    val expiresAtEpochMs: Long?,
+)
+
+sealed interface ModernQrPollStep {
+    data class Pending(val qrUrl: String?, val expiresAtEpochMs: Long?) : ModernQrPollStep
+
+    data class PasswordRequired(val flowId: String) : ModernQrPollStep
+
+    data class Completed(val credential: Credential.TokenPair) : ModernQrPollStep
+
+    data object Expired : ModernQrPollStep
+
+    data class Failed(val failure: AuthFailure) : ModernQrPollStep
+}
 
 /**
  * Authentication against Teldrive 2.0.14+. Both Retrofit factories must disable redirects.
@@ -132,6 +163,171 @@ class ModernAuthRepository(
         }
     }
 
+    suspend fun startQrSession(): AuthResult<ModernQrSessionStart> =
+        authenticatedCall({ AuthResult.Failure(it) }) {
+            val response = authenticationApi.telegramQRLoginStart(idempotencyKeyProvider())
+            response.errorBody()?.close()
+            val status = response.code()
+            val session = response.body()
+            if (status != 201 || session == null) {
+                val failure = if (status == 410) AuthFailure.QrExpired else httpFailure(status)
+                return@authenticatedCall AuthResult.Failure(failure)
+            }
+            val expiry = parseIsoInstantEpochMs(session.expiresAt)
+            if (expiry.hasExpired())
+                return@authenticatedCall AuthResult.Failure(AuthFailure.QrExpired)
+
+            val qrUrl = session.qrUrl?.takeIf(String::isNotBlank)
+            val requiresPassword = session.state == TelegramQRLoginState.PASSWORD_REQUIRED
+            if (session.flowId.isBlank() || (!requiresPassword && qrUrl == null)) {
+                return@authenticatedCall AuthResult.Failure(AuthFailure.NetworkError)
+            }
+            AuthResult.Success(
+                ModernQrSessionStart(session.flowId, qrUrl, requiresPassword, expiry),
+            )
+        }
+
+    suspend fun pollQrStep(flowId: String): ModernQrPollStep = requestQrPoll(flowId).step
+
+    fun observeQrAuth(start: ModernQrSessionStart): Flow<AuthQrEvent> = flow {
+        var expiry = start.expiresAtEpochMs
+        if (expiry.hasExpired()) return@flow emit(QR_EXPIRED_EVENT)
+        if (start.stateRequiresPassword)
+            return@flow emit(AuthQrEvent.TwoFactorRequired(start.flowId))
+        var currentQrUrl = start.qrUrl
+        if (currentQrUrl.isNullOrBlank()) {
+            return@flow emit(AuthQrEvent.Failed(AuthFailure.NetworkError))
+        }
+        emit(AuthQrEvent.QrReady(currentQrUrl))
+
+        var nextDelayMs = pollIntervalMs
+        var rateLimitRetries = 0
+        while (true) {
+            val delayMs = expiry?.let { minOf(nextDelayMs, it - clockMillis()) } ?: nextDelayMs
+            delay(delayMs)
+            val (step, retryAfterMs) = requestQrPoll(start.flowId, expiry)
+            if (retryAfterMs != null && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+                rateLimitRetries++
+                nextDelayMs = retryAfterMs
+                continue
+            }
+            when (step) {
+                is ModernQrPollStep.Pending -> {
+                    rateLimitRetries = 0
+                    nextDelayMs = pollIntervalMs
+                    expiry = step.expiresAtEpochMs ?: expiry
+                    val qrUrl = step.qrUrl
+                    if (qrUrl != null && qrUrl != currentQrUrl) {
+                        currentQrUrl = qrUrl
+                        emit(AuthQrEvent.QrReady(qrUrl))
+                    }
+                }
+                is ModernQrPollStep.PasswordRequired ->
+                    return@flow emit(AuthQrEvent.TwoFactorRequired(step.flowId))
+                is ModernQrPollStep.Completed ->
+                    return@flow emit(AuthQrEvent.Completed(step.credential))
+                ModernQrPollStep.Expired -> return@flow emit(QR_EXPIRED_EVENT)
+                is ModernQrPollStep.Failed -> return@flow emit(AuthQrEvent.Failed(step.failure))
+            }
+        }
+    }
+
+    suspend fun verifyTwoFactorPassword(
+        flowId: String,
+        password: String,
+    ): AuthResult<Credential.TokenPair> {
+        // Whitespace can be part of a Telegram password.
+        if (password.isBlank()) return AuthResult.Failure(AuthFailure.BlankInput)
+        return authenticatedCall({ AuthResult.Failure(it) }) {
+            val response =
+                authenticationApi.telegramLoginVerifyPassword(
+                    idempotencyKeyProvider(),
+                    TelegramPasswordVerifyRequest(flowId, password),
+                )
+            val status = response.code()
+            val errorCode =
+                response.errorBody()?.use { body ->
+                    if (status in 400..499 && status != 410) {
+                        try {
+                            json.decodeFromString<ErrorEnvelope>(body.string()).error.code
+                        } catch (_: SerializationException) {
+                            null
+                        }
+                    } else null
+                }
+            when {
+                status == 200 ->
+                    response.body()?.let { AuthResult.Success(it.toCredential()) }
+                        ?: AuthResult.Failure(AuthFailure.NetworkError)
+                status == 410 -> AuthResult.Failure(AuthFailure.QrExpired)
+                errorCode == "telegram_password_invalid" ||
+                    status == 400 ||
+                    status == 401 ||
+                    status == 422 -> AuthResult.Failure(AuthFailure.InvalidTwoFactorPassword)
+                else -> AuthResult.Failure(httpFailure(status))
+            }
+        }
+    }
+
+    private data class QrPollResponse(
+        val step: ModernQrPollStep,
+        val retryAfterMs: Long? = null,
+    )
+
+    private suspend fun requestQrPoll(
+        flowId: String,
+        expiresAtEpochMs: Long? = null,
+    ): QrPollResponse =
+        authenticatedCall({ QrPollResponse(ModernQrPollStep.Failed(it)) }) {
+            if (expiresAtEpochMs == null) {
+                readQrPoll(flowId)
+            } else {
+                withTimeoutOrNull(expiresAtEpochMs - clockMillis()) { readQrPoll(flowId) }
+                    ?: QrPollResponse(ModernQrPollStep.Expired)
+            }
+        }
+
+    private suspend fun readQrPoll(flowId: String): QrPollResponse {
+        val response =
+            manualApi.telegramQrPollRaw(
+                idempotencyKeyProvider(),
+                TelegramQRLoginPollRequest(flowId),
+            )
+        response.errorBody()?.close()
+        val status = response.code()
+        val step =
+            response.body().use { body ->
+                when (status) {
+                    200 ->
+                        ModernQrPollStep.Completed(
+                            json
+                                .decodeFromString<TokenPair>(body?.string().orEmpty())
+                                .toCredential(),
+                        )
+                    202 -> pendingQrStep(json.decodeFromString(body?.string().orEmpty()))
+                    410 -> ModernQrPollStep.Expired
+                    else -> ModernQrPollStep.Failed(httpFailure(status))
+                }
+            }
+        val retryAfterMs =
+            if (status == 429) {
+                response.headers()["Retry-After"]?.toLongOrNull()?.coerceIn(1L, 10L)?.times(1_000L)
+                    ?: DEFAULT_RETRY_AFTER_MS
+            } else null
+        return QrPollResponse(step, retryAfterMs)
+    }
+
+    private fun pendingQrStep(session: TelegramQRLoginResponse): ModernQrPollStep {
+        val expiry = parseIsoInstantEpochMs(session.expiresAt)
+        return when {
+            expiry.hasExpired() -> ModernQrPollStep.Expired
+            session.flowId.isBlank() -> ModernQrPollStep.Failed(AuthFailure.NetworkError)
+            session.state == TelegramQRLoginState.PASSWORD_REQUIRED ->
+                ModernQrPollStep.PasswordRequired(session.flowId)
+            else -> ModernQrPollStep.Pending(session.qrUrl?.takeIf(String::isNotBlank), expiry)
+        }
+    }
+
     private suspend fun <T> authenticatedCall(
         onFailure: (AuthFailure) -> T,
         call: suspend () -> T,
@@ -171,10 +367,23 @@ class ModernAuthRepository(
                     ?: AuthResult.Failure(AuthFailure.NetworkError)
             401,
             403 -> AuthResult.Failure(AuthFailure.InvalidCredential)
-            in 300..399 -> AuthResult.Failure(AuthFailure.BlockedRedirect)
-            else -> AuthResult.Failure(AuthFailure.NetworkError)
+            else -> AuthResult.Failure(httpFailure(code()))
         }
     }
+
+    private fun httpFailure(status: Int): AuthFailure =
+        if (status in 300..399) AuthFailure.BlockedRedirect else AuthFailure.NetworkError
+
+    private fun parseIsoInstantEpochMs(expiresAt: String): Long? =
+        try {
+            Instant.parse(expiresAt).toEpochMilli()
+        } catch (_: DateTimeParseException) {
+            null
+        } catch (_: ArithmeticException) {
+            null
+        }
+
+    private fun Long?.hasExpired(): Boolean = this != null && this <= clockMillis()
 
     private fun TokenPair.toCredential(): Credential.TokenPair {
         if (!accessToken.isCredentialHeaderValue()) {
@@ -188,4 +397,10 @@ class ModernAuthRepository(
     }
 
     private fun String.isCredentialHeaderValue(): Boolean = isNotBlank() && all { it in ' '..'~' }
+
+    private companion object {
+        const val MAX_RATE_LIMIT_RETRIES = 2
+        const val DEFAULT_RETRY_AFTER_MS = 5_000L
+        val QR_EXPIRED_EVENT = AuthQrEvent.Failed(AuthFailure.QrExpired, isExpired = true)
+    }
 }
