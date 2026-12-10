@@ -152,7 +152,8 @@ class ModernAuthRepositoryTest {
                         clientCertificates.trustManager,
                     )
                     .build()
-            val retrofit = container.createAuthenticatedRetrofit().newBuilder().client(client).build()
+            val retrofit =
+                container.createAuthenticatedRetrofit().newBuilder().client(client).build()
             val result =
                 repository(createAuthenticatedRetrofit = { retrofit })
                     .verifyPersonalCredential(PersonalCredentialType.ApiKey, "candidate")
