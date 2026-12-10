@@ -1,5 +1,9 @@
 # Agent notes
 
+## No Local Builds — Use GitHub CI
+
+> **STRICT BUILD & TEST POLICY:** NEVER run `./gradlew`, `npm run build`, `tsc`, `pytest`, `docker build`, or full test suites locally on `dockerhost`. All compilation, unit tests, linting, and Docker builds MUST run on GitHub Actions CI. After making changes, commit and push to your working branch, then run `gh run watch` (or `gh run list --limit 3`) to monitor CI. If CI fails, inspect logs with `gh run view <run-id> --log-failed` and fix the issue.
+
 ## No device access
 
 The agent runs remotely in a browser IDE and is **not** connected to the local PC.
@@ -8,10 +12,12 @@ or physical device is attached. Do not run `adb`, `emulator`, `:app:installDebug
 or any `connectedAndroidTest` task, and do not ask the user to paste `adb logcat`
 output as a step you then consume.
 
-Verify with host-side gates only:
+Verify via GitHub Actions CI (`.github/workflows/ci.yml`), which runs:
 
 ```sh
-./gradlew :app:ktfmtCheck :app:lintDebug :app:testDebugUnitTest :app:assembleDebug --no-daemon
+./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:verifyFossDependencies --no-daemon
+./gradlew :app:testDebugUnitTest --no-daemon
+./gradlew :app:assembleDebug --no-daemon
 ```
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`. On-device checks (launch,

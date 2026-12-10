@@ -3,10 +3,10 @@ name: CI
 run-name: "${{ github.event_name == 'pull_request' && format('CI PR #{0}', github.event.pull_request.number) || 'CI' }}"
 
 on:
-  pull_request:
-    branches: [main]
   push:
-    branches: [main]
+    branches:
+      - '**'
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the pull request head
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           # Build the exact PR commit, not the synthetic merge commit, so the
           # generated-client gate proves the branch state. Pushes and manual
@@ -33,11 +33,13 @@ jobs:
           persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: temurin
-          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Set up the Android SDK
         uses: android-actions/setup-android@v4
@@ -103,23 +105,42 @@ jobs:
 
           echo "Gradle wrapper verified: $distribution_url"
 
-      - name: Run the full Phase 1 gate
+      - name: Run OpenAPI, formatting, lint, and FOSS checks
         run: |
-          ./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies --no-daemon \
+          ./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:verifyFossDependencies --no-daemon \
             "-PprereleaseBuildNumber=$((GITHUB_RUN_NUMBER + 1))"
 
+      - name: Run unit tests
+        run: |
+          ./gradlew :app:testDebugUnitTest --no-daemon \
+            "-PprereleaseBuildNumber=$((GITHUB_RUN_NUMBER + 1))"
+
+      - name: Assemble debug APK
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon \
+            "-PprereleaseBuildNumber=$((GITHUB_RUN_NUMBER + 1))"
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: app/build/test-results/
+          if-no-files-found: warn
+
       - name: Upload the debug APK
-        uses: actions/upload-artifact@v7
+        if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Upload the build reports
         # Always upload, so a failed gate still exposes the lint and test
         # reports that explain the failure.
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: build-reports
           path: |
