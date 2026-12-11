@@ -1,0 +1,404 @@
+package io.github.mndl27.teldrive.feature.files
+
+import android.os.Build
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
+import io.github.mndl27.teldrive.core.session.SessionManager
+import io.github.mndl27.teldrive.core.storage.DownloadedFile
+import io.github.mndl27.teldrive.core.storage.DownloadsWriter
+import io.github.mndl27.teldrive.core.storage.ServerApiFamily
+import io.github.mndl27.teldrive.core.storage.ServerProfile
+import io.github.mndl27.teldrive.data.download.StreamDownloader
+import io.github.mndl27.teldrive.data.model.AuthFailure
+import io.github.mndl27.teldrive.data.model.AuthResult
+import io.github.mndl27.teldrive.data.model.DriveEntry
+import io.github.mndl27.teldrive.data.model.DriveEntryKind
+import io.github.mndl27.teldrive.data.model.FilePage
+import io.github.mndl27.teldrive.data.repository.FileRepository
+import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
+import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
+import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
+import io.github.mndl27.teldrive.data.repository.ModernFileRepository
+import java.io.IOException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal enum class FilesConfirmationDialog {
+    SignOut,
+    ResetServer,
+}
+
+internal sealed interface FilesSessionFeedback {
+    data class Active(val accountLabel: String?) : FilesSessionFeedback
+
+    data object VerifyFailed : FilesSessionFeedback
+
+    data object StorageFailed : FilesSessionFeedback
+}
+
+/** One stop in the breadcrumb stack; the root sentinel has `id == null`. */
+internal data class FolderRef(
+    val id: String?,
+    val name: String,
+)
+
+internal sealed interface DownloadUiState {
+    val entryId: String
+
+    data class Running(
+        override val entryId: String,
+        val bytesCopied: Long,
+        val totalBytes: Long?,
+    ) : DownloadUiState
+
+    data class NeedsPermission(
+        val entry: DriveEntry,
+    ) : DownloadUiState {
+        override val entryId: String
+            get() = entry.id
+    }
+
+    data class Completed(
+        override val entryId: String,
+        val file: DownloadedFile,
+    ) : DownloadUiState
+
+    data class Failed(
+        override val entryId: String,
+        val failure: AuthFailure,
+    ) : DownloadUiState
+}
+
+internal data class FilesUiState(
+    val breadcrumbs: List<FolderRef> = listOf(FolderRef(id = null, name = "")),
+    val entries: List<DriveEntry> = emptyList(),
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val endReached: Boolean = false,
+    val loadFailure: AuthFailure? = null,
+    val loadMoreFailure: AuthFailure? = null,
+    val download: DownloadUiState? = null,
+    val isCheckingSession: Boolean = false,
+    val isSigningOut: Boolean = false,
+    val activeDialog: FilesConfirmationDialog? = null,
+    val feedback: FilesSessionFeedback? = null,
+) {
+    val isBusy: Boolean
+        get() = isCheckingSession || isSigningOut
+}
+
+internal class FilesViewModel(
+    private val profile: ServerProfile,
+    modernFileRepository: ModernFileRepository,
+    legacyFileRepository: LegacyFileRepository,
+    private val writerFactory: (DriveEntry) -> DownloadsWriter,
+    private val modernAuthRepository: ModernAuthRepository,
+    private val legacyAuthRepository: LegacyAuthRepository,
+    private val sessionManager: SessionManager,
+    private val dispatchers: DispatcherProvider,
+    private val hasLegacyStoragePermission: () -> Boolean = { true },
+    private val isLegacyStorageDevice: () -> Boolean = { Build.VERSION.SDK_INT < 29 },
+) : ViewModel() {
+    private val state = MutableStateFlow(FilesUiState())
+    val uiState = state.asStateFlow()
+
+    private val fileRepository: FileRepository =
+        if (profile.apiFamily == ServerApiFamily.Modern) modernFileRepository
+        else legacyFileRepository
+    private val downloader = StreamDownloader(fileRepository, writerFactory, dispatchers)
+
+    private var started = false
+    private var lastFailureWasRefresh = false
+    private var nextPageToken: String? = null
+    private var loadGeneration = 0
+    private var downloadJob: Job? = null
+
+    /** Begins browsing (idempotent; the screen calls this once per composition entry). */
+    fun start() {
+        if (started) return
+        started = true
+        loadCurrentPage(append = false, isRefresh = false)
+    }
+
+    fun openFolder(entry: DriveEntry) {
+        if (entry.kind != DriveEntryKind.Folder) return
+        state.update {
+            it.copy(
+                breadcrumbs = it.breadcrumbs + FolderRef(id = entry.id, name = entry.name),
+                entries = emptyList(),
+                endReached = false,
+                loadFailure = null,
+                loadMoreFailure = null,
+            )
+        }
+        nextPageToken = null
+        loadCurrentPage(append = false, isRefresh = false)
+    }
+
+    fun goBack() {
+        if (state.value.breadcrumbs.size <= 1) return
+        popTo(state.value.breadcrumbs.size - 2)
+    }
+
+    fun popTo(index: Int) {
+        val current = state.value.breadcrumbs
+        if (index < 0 || index >= current.size - 1) return
+        state.update {
+            it.copy(
+                breadcrumbs = current.take(index + 1),
+                entries = emptyList(),
+                endReached = false,
+                loadFailure = null,
+                loadMoreFailure = null,
+            )
+        }
+        nextPageToken = null
+        loadCurrentPage(append = false, isRefresh = false)
+    }
+
+    fun refresh() {
+        if (state.value.isRefreshing) return
+        loadCurrentPage(append = false, isRefresh = true)
+    }
+
+    fun loadMore() {
+        loadCurrentPage(append = true, isRefresh = false)
+    }
+
+    fun retryLoadMore() {
+        if (state.value.loadMoreFailure == null) return
+        state.update { it.copy(loadMoreFailure = null) }
+        loadCurrentPage(append = true, isRefresh = false)
+    }
+
+    fun retry() {
+        when {
+            state.value.entries.isEmpty() -> loadCurrentPage(append = false, isRefresh = false)
+            lastFailureWasRefresh -> refresh()
+            else -> retryLoadMore()
+        }
+    }
+
+    fun download(entry: DriveEntry) {
+        val active = state.value.download
+        if (active is DownloadUiState.Running || active is DownloadUiState.NeedsPermission) return
+        if (isLegacyStorageDevice() && !hasLegacyStoragePermission()) {
+            state.update { it.copy(download = DownloadUiState.NeedsPermission(entry)) }
+            return
+        }
+        startDownload(entry)
+    }
+
+    fun onStoragePermissionResult(granted: Boolean) {
+        val needs = state.value.download as? DownloadUiState.NeedsPermission ?: return
+        if (granted) {
+            startDownload(needs.entry)
+        } else {
+            state.update {
+                it.copy(
+                    download = DownloadUiState.Failed(needs.entry.id, AuthFailure.StorageError),
+                )
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        state.update { it.copy(download = null) }
+    }
+
+    private fun startDownload(entry: DriveEntry) {
+        val snapshot =
+            sessionManager.requestSnapshot()?.takeIf { it.profile == profile }
+                ?: run {
+                    state.update {
+                        it.copy(
+                            download = DownloadUiState.Failed(entry.id, AuthFailure.StorageError),
+                        )
+                    }
+                    return
+                }
+        state.update {
+            it.copy(
+                download = DownloadUiState.Running(entry.id, 0L, entry.sizeBytes),
+            )
+        }
+        downloadJob =
+            viewModelScope.launch(dispatchers.main) {
+                val result =
+                    downloader.download(entry, snapshot.profileGeneration) { progress ->
+                        state.update { current ->
+                            val running = current.download as? DownloadUiState.Running
+                            if (running != null && running.entryId == entry.id) {
+                                current.copy(
+                                    download =
+                                        DownloadUiState.Running(
+                                            entry.id,
+                                            progress.bytesCopied,
+                                            progress.totalBytes,
+                                        ),
+                                )
+                            } else {
+                                current
+                            }
+                        }
+                    }
+                when (result) {
+                    is AuthResult.Success ->
+                        state.update {
+                            it.copy(download = DownloadUiState.Completed(entry.id, result.value))
+                        }
+                    is AuthResult.Failure ->
+                        state.update {
+                            it.copy(download = DownloadUiState.Failed(entry.id, result.failure))
+                        }
+                }
+            }
+    }
+
+    private fun loadCurrentPage(append: Boolean, isRefresh: Boolean) {
+        val current = state.value
+        if (append) {
+            if (current.isLoading || current.isRefreshing || current.isLoadingMore) return
+            if (current.endReached || nextPageToken == null) return
+        }
+        // Non-append loads always proceed: the generation increment below supersedes
+        // any in-flight load, so navigating/refreshing mid-load cannot drop the request.
+        val snapshot =
+            sessionManager.requestSnapshot()?.takeIf { it.profile == profile }
+                ?: run {
+                    if (!append) state.update { it.copy(loadFailure = AuthFailure.StorageError) }
+                    else state.update { it.copy(loadMoreFailure = AuthFailure.StorageError) }
+                    return
+                }
+        val folderId = current.breadcrumbs.lastOrNull()?.id
+        val token = if (append) nextPageToken else null
+        val generation = ++loadGeneration
+        state.update {
+            when {
+                append -> it.copy(isLoadingMore = true, loadMoreFailure = null)
+                isRefresh -> it.copy(isRefreshing = true, loadFailure = null)
+                else -> it.copy(isLoading = true, loadFailure = null)
+            }
+        }
+        viewModelScope.launch(dispatchers.main) {
+            val result = fileRepository.listFolder(folderId, token, snapshot.profileGeneration)
+            if (generation != loadGeneration) return@launch
+            when (result) {
+                is AuthResult.Success -> onPageLoaded(result.value, append)
+                is AuthResult.Failure -> onPageFailed(result.failure, append)
+            }
+        }
+    }
+
+    private fun onPageLoaded(page: FilePage, append: Boolean) {
+        lastFailureWasRefresh = false
+        nextPageToken = page.nextPageToken
+        state.update {
+            val merged =
+                if (append) (it.entries + page.entries).distinctBy(DriveEntry::id) else page.entries
+            it.copy(
+                entries = merged,
+                isLoading = false,
+                isRefreshing = false,
+                isLoadingMore = false,
+                endReached = page.nextPageToken == null,
+                loadFailure = null,
+                loadMoreFailure = null,
+            )
+        }
+    }
+
+    private fun onPageFailed(failure: AuthFailure, append: Boolean) {
+        lastFailureWasRefresh = !append && state.value.entries.isNotEmpty()
+        state.update {
+            val firstPageFailure = !append && it.entries.isEmpty()
+            it.copy(
+                isLoading = false,
+                isRefreshing = false,
+                isLoadingMore = false,
+                loadFailure = if (firstPageFailure) failure else it.loadFailure,
+                loadMoreFailure = if (firstPageFailure) it.loadMoreFailure else failure,
+            )
+        }
+    }
+
+    fun verifySession() {
+        if (state.value.isBusy || state.value.activeDialog != null) return
+        val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+        if (snapshot.credential == null) return
+        state.update { it.copy(isCheckingSession = true, feedback = null) }
+        viewModelScope.launch(dispatchers.main) {
+            val result =
+                when (profile.apiFamily) {
+                    ServerApiFamily.Modern ->
+                        modernAuthRepository.verifyActiveSession(snapshot.profileGeneration)
+                    ServerApiFamily.Legacy183 -> legacyAuthRepository.verifyActiveSession(snapshot)
+                }
+            val feedback =
+                when (result) {
+                    is AuthResult.Success ->
+                        FilesSessionFeedback.Active(
+                            result.value.displayName?.takeIf(String::isNotBlank)
+                                ?: result.value.username?.takeIf(String::isNotBlank),
+                        )
+                    is AuthResult.Failure -> FilesSessionFeedback.VerifyFailed
+                }
+            state.update { it.copy(isCheckingSession = false, feedback = feedback) }
+        }
+    }
+
+    fun requestDialog(dialog: FilesConfirmationDialog) {
+        if (!state.value.isBusy) state.update { it.copy(activeDialog = dialog) }
+    }
+
+    fun dismissDialog() {
+        state.update { it.copy(activeDialog = null) }
+    }
+
+    fun confirmDialog() {
+        val dialog = state.value.activeDialog ?: return
+        if (state.value.isBusy) return
+        val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+        val credential = snapshot.credential ?: return
+        cancelDownload()
+        state.update { it.copy(activeDialog = null, isSigningOut = true, feedback = null) }
+        viewModelScope.launch(dispatchers.main) {
+            try {
+                withTimeoutOrNull(8_000) {
+                    when (profile.apiFamily) {
+                        ServerApiFamily.Modern ->
+                            modernAuthRepository.bestEffortLogout(
+                                credential,
+                                snapshot.profileGeneration,
+                            )
+                        ServerApiFamily.Legacy183 -> legacyAuthRepository.bestEffortLogout(snapshot)
+                    }
+                }
+                when (dialog) {
+                    FilesConfirmationDialog.SignOut ->
+                        sessionManager.signOut(profile.profileId, snapshot.profileGeneration)
+                    FilesConfirmationDialog.ResetServer ->
+                        sessionManager.resetServer(profile.profileId, snapshot.profileGeneration)
+                }
+            } catch (_: IOException) {
+                state.update { it.copy(feedback = FilesSessionFeedback.StorageFailed) }
+            } finally {
+                state.update { it.copy(isSigningOut = false) }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        downloadJob?.cancel()
+        downloadJob = null
+        super.onCleared()
+    }
+}

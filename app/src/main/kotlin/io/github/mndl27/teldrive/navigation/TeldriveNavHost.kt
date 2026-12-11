@@ -1,5 +1,7 @@
 package io.github.mndl27.teldrive.navigation
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -33,12 +36,13 @@ import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.keepalive.AuthKeepAliveService
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
+import io.github.mndl27.teldrive.core.storage.DownloadsWriterFactory
 import io.github.mndl27.teldrive.core.ui.announceChanges
 import io.github.mndl27.teldrive.di.AppContainer
 import io.github.mndl27.teldrive.feature.auth.LoginScreen
 import io.github.mndl27.teldrive.feature.auth.LoginViewModel
-import io.github.mndl27.teldrive.feature.files.FilesPlaceholderScreen
-import io.github.mndl27.teldrive.feature.files.FilesPlaceholderViewModel
+import io.github.mndl27.teldrive.feature.files.FilesScreen
+import io.github.mndl27.teldrive.feature.files.FilesViewModel
 import io.github.mndl27.teldrive.feature.setup.ServerSetupScreen
 import io.github.mndl27.teldrive.feature.setup.ServerSetupViewModel
 import io.github.mndl27.teldrive.feature.setup.SetupNavigationEvent
@@ -156,26 +160,38 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 entry<AppRoute.Files> {
                     val files = gate as? SessionState.Authenticated
                     if (files != null) {
+                        val context = LocalContext.current
                         val model =
-                            viewModel<FilesPlaceholderViewModel>(key = "files_${files.profile}") {
-                                FilesPlaceholderViewModel(
+                            viewModel<FilesViewModel>(key = "files_${files.profile}") {
+                                FilesViewModel(
                                     files.profile,
+                                    container.modernFileRepository,
+                                    container.legacyFileRepository,
+                                    writerFactory = { entry ->
+                                        DownloadsWriterFactory.create(
+                                            context.applicationContext,
+                                            entry,
+                                        )
+                                    },
                                     container.modernAuthRepository,
                                     container.legacyAuthRepository,
                                     sessionManager,
                                     container.dispatchers,
+                                    hasLegacyStoragePermission = {
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                    },
                                 )
                             }
                         val uiState by model.uiState.collectAsStateWithLifecycle()
-                        FilesPlaceholderScreen(
+                        FilesScreen(
+                            model = model,
+                            uiState = uiState,
                             serverBaseUrl = files.profile.baseUrl,
                             lastVerifiedVersion = files.profile.lastVerifiedVersion,
                             authMethodLabel = stringResource(authMethodLabelRes(files.credential)),
-                            uiState = uiState,
-                            onVerifySession = model::verifySession,
-                            onRequestDialog = model::requestDialog,
-                            onConfirmDialog = model::confirmDialog,
-                            onDismissDialog = model::dismissDialog,
                         )
                     }
                 }
