@@ -1,10 +1,12 @@
 package io.github.mndl27.teldrive.core.network.interceptors
 
+import io.github.mndl27.teldrive.core.network.NetworkConfig.originKey
 import io.github.mndl27.teldrive.core.session.ActiveRequestSnapshot
 import io.github.mndl27.teldrive.core.session.SessionManager
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.DEFAULT_PROFILE_ID
+import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
@@ -148,6 +150,51 @@ class AuthInterceptorTest {
                         assertEquals(before, after)
                     }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun legacyCookieStaysOnItsOriginAndApiFamily() = runBlocking {
+        MockWebServer().use { server ->
+            MockWebServer().use { destination ->
+                server.start()
+                destination.start()
+                val container = networkTestContainer(temporary)
+                val session = container.sessionManager
+                val profile =
+                    ServerProfile(
+                        baseUrl = server.url("/proxy").toString(),
+                        updatedAtEpochMs = 1,
+                        apiFamily = ServerApiFamily.Legacy183,
+                    )
+                val cookie = Credential.LegacySessionCookie("fixture", server.url("/").originKey())
+                session.saveProfile(profile)
+                install(session, cookie)
+                val client = container.authenticatedOkHttpClient
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(302)
+                        .addHeader("Location", destination.url("/").toString())
+                        .build(),
+                )
+                client.newCall(runtimeRequest("files")).execute().use { assertEquals(302, it.code) }
+                assertEquals("access_token=fixture", server.take().headers["Cookie"])
+                assertEquals(0, destination.requestCount)
+                for (path in listOf("version", "auth/ws", "auth/login")) {
+                    enqueueAndExecute(server, client, runtimeRequest(path))
+                    assertNull(server.take().headers["Cookie"])
+                }
+
+                session.saveProfile(profile.copy(baseUrl = destination.url("/proxy").toString()))
+                install(session, cookie)
+                enqueueAndExecute(destination, client, runtimeRequest("files"))
+                assertNull(destination.take().headers["Cookie"])
+
+                session.saveProfile(profile.copy(apiFamily = ServerApiFamily.Modern))
+                install(session, cookie)
+                enqueueAndExecute(server, client, runtimeRequest())
+                assertNull(server.take().headers["Cookie"])
             }
         }
     }

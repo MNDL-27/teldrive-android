@@ -190,6 +190,40 @@ class DefaultAppContainerTest {
     }
 
     @Test
+    fun simultaneous401sShareOneRefresh() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val container = authContainer(server)
+            val oldRequests = CountDownLatch(2)
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when {
+                            request.url.encodedPath == "/proxy/api/v1/auth/refresh" -> {
+                                check(oldRequests.await(5, TimeUnit.SECONDS))
+                                MockResponse(body = REFRESH_BODY)
+                            }
+                            request.headers["Authorization"] == "Bearer old-token" -> {
+                                oldRequests.countDown()
+                                MockResponse(code = 401)
+                            }
+                            request.headers["Authorization"] == "Bearer renewed-token" ->
+                                MockResponse(body = FILES_BODY)
+                            else -> MockResponse(code = 400)
+                        }
+                }
+            val files = container.createAuthenticatedApi<FilesApi>()
+            val first = async { files.listFiles() }
+            val second = async { files.listFiles() }
+            assertTrue(first.await().isSuccessful)
+            assertTrue(second.await().isSuccessful)
+            val requests = List(5) { server.takeRequestWithin() }
+            assertEquals(1, requests.count { it.url.encodedPath.endsWith("/auth/refresh") })
+            assertEquals(5, server.requestCount)
+        }
+    }
+
+    @Test
     fun anInFlightRefreshCannotRestoreCredentialsAfterSignOut() = runBlocking {
         MockWebServer().use { server ->
             server.start()

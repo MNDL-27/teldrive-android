@@ -212,9 +212,7 @@ private fun QrReady(
     QrActions(onCancel) {
         SignInButton(
             stringResource(R.string.login_telegram_open),
-            {
-                if (!launchTelegram(context, qr.qrUrl)) onMissingClient()
-            },
+            { if (!launchTelegram(context, qr.qrUrl)) onMissingClient() },
         )
     }
     if (qr.missingTelegramClient) {
