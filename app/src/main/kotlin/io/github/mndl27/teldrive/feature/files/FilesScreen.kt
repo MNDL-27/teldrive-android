@@ -201,8 +201,7 @@ internal fun FilesScreen(
                             onCancelDownload = model::cancelDownload,
                             onOpenDownloaded = { file, mime ->
                                 if (!openDownloaded(context, file, mime)) {
-                                    transientNotice =
-                                        context.getString(R.string.files_no_app_to_open)
+                                    transientNotice = noAppMessage
                                 }
                             },
                             onShareDownloaded = { file, mime ->
@@ -269,7 +268,7 @@ internal fun FilesScreen(
                 },
                 onOpen = { file ->
                     if (!openDownloaded(context, file, actionEntry.mimeType)) {
-                        transientNotice = context.getString(R.string.files_no_app_to_open)
+                        transientNotice = noAppMessage
                     }
                     actionTargetId = null
                 },
