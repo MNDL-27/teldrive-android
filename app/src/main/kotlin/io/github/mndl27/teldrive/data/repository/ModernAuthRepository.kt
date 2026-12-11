@@ -17,6 +17,9 @@ import io.github.mndl27.teldrive.data.remote.generated.api.AccountApi
 import io.github.mndl27.teldrive.data.remote.generated.api.AuthenticationApi
 import io.github.mndl27.teldrive.data.remote.generated.model.ErrorEnvelope
 import io.github.mndl27.teldrive.data.remote.generated.model.RefreshTokenRequest
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramCodeVerifyRequest
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramLoginStartRequest
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramLoginStartResponse
 import io.github.mndl27.teldrive.data.remote.generated.model.TelegramPasswordVerifyRequest
 import io.github.mndl27.teldrive.data.remote.generated.model.TelegramQRLoginPollRequest
 import io.github.mndl27.teldrive.data.remote.generated.model.TelegramQRLoginResponse
@@ -59,6 +62,23 @@ sealed interface ModernQrPollStep {
     data object Expired : ModernQrPollStep
 
     data class Failed(val failure: AuthFailure) : ModernQrPollStep
+}
+
+data class ModernPhoneSessionStart(
+    val flowId: String,
+    val expiresAtEpochMs: Long?,
+)
+
+sealed interface ModernPhoneVerifyStep {
+    data class Completed(val credential: Credential.TokenPair) : ModernPhoneVerifyStep
+
+    data class PasswordRequired(val flowId: String) : ModernPhoneVerifyStep
+
+    data object CodeRejected : ModernPhoneVerifyStep
+
+    data object Expired : ModernPhoneVerifyStep
+
+    data class Failed(val failure: AuthFailure) : ModernPhoneVerifyStep
 }
 
 /**
@@ -196,6 +216,74 @@ class ModernAuthRepository(
 
     suspend fun pollQrStep(flowId: String): ModernQrPollStep = requestQrPoll(flowId).step
 
+    suspend fun startPhoneSession(
+        phoneNumber: String,
+        profileGeneration: Long? = null,
+    ): AuthResult<ModernPhoneSessionStart> =
+        authenticatedCall({ AuthResult.Failure(it) }) {
+            val response =
+                api<AuthenticationApi>(profileGeneration)
+                    .telegramLoginStart(
+                        idempotencyKeyProvider(),
+                        TelegramLoginStartRequest(phoneNumber),
+                    )
+            response.errorBody()?.close()
+            val status = response.code()
+            val session = response.body()
+            if (status != 201 || session == null) {
+                val failure = if (status == 410) AuthFailure.QrExpired else httpFailure(status)
+                return@authenticatedCall AuthResult.Failure(failure)
+            }
+            val expiry = parseIsoInstantEpochMs(session.expiresAt)
+            if (expiry.hasExpired())
+                return@authenticatedCall AuthResult.Failure(AuthFailure.QrExpired)
+            if (session.flowId.isBlank())
+                return@authenticatedCall AuthResult.Failure(AuthFailure.NetworkError)
+            AuthResult.Success(ModernPhoneSessionStart(session.flowId, expiry))
+        }
+
+    suspend fun verifyPhoneCodeStep(
+        flowId: String,
+        code: String,
+        profileGeneration: Long? = null,
+    ): ModernPhoneVerifyStep =
+        authenticatedCall({ ModernPhoneVerifyStep.Failed(it) }) {
+            val manualApi = api<ModernAuthManualApi>(profileGeneration)
+            val response =
+                manualApi.telegramVerifyCodeRaw(
+                    idempotencyKeyProvider(),
+                    TelegramCodeVerifyRequest(flowId, code),
+                )
+            response.errorBody()?.close()
+            val status = response.code()
+            response.body().use { body ->
+                when (status) {
+                    200 ->
+                        ModernPhoneVerifyStep.Completed(
+                            json
+                                .decodeFromString<TokenPair>(body?.string().orEmpty())
+                                .toCredential(),
+                        )
+                    202 -> {
+                        val started =
+                            json.decodeFromString<TelegramLoginStartResponse>(
+                                body?.string().orEmpty(),
+                            )
+                        if (started.passwordRequired && started.flowId.isNotBlank()) {
+                            ModernPhoneVerifyStep.PasswordRequired(started.flowId)
+                        } else {
+                            ModernPhoneVerifyStep.Failed(AuthFailure.NetworkError)
+                        }
+                    }
+                    400,
+                    401,
+                    422 -> ModernPhoneVerifyStep.CodeRejected
+                    410 -> ModernPhoneVerifyStep.Expired
+                    else -> ModernPhoneVerifyStep.Failed(httpFailure(status))
+                }
+            }
+        }
+
     fun observeQrAuth(
         start: ModernQrSessionStart,
         profileGeneration: Long? = null,
@@ -212,6 +300,7 @@ class ModernAuthRepository(
 
         var nextDelayMs = pollIntervalMs
         var rateLimitRetries = 0
+        var transientFailures = 0
         while (true) {
             val delayMs = expiry?.let { minOf(nextDelayMs, it - clockMillis()) } ?: nextDelayMs
             delay(delayMs)
@@ -224,6 +313,7 @@ class ModernAuthRepository(
             when (step) {
                 is ModernQrPollStep.Pending -> {
                     rateLimitRetries = 0
+                    transientFailures = 0
                     nextDelayMs = pollIntervalMs
                     expiry = step.expiresAtEpochMs ?: expiry
                     val qrUrl = step.qrUrl
@@ -237,7 +327,20 @@ class ModernAuthRepository(
                 is ModernQrPollStep.Completed ->
                     return@flow emit(AuthQrEvent.Completed(step.credential))
                 ModernQrPollStep.Expired -> return@flow emit(QR_EXPIRED_EVENT)
-                is ModernQrPollStep.Failed -> return@flow emit(AuthQrEvent.Failed(step.failure))
+                is ModernQrPollStep.Failed -> {
+                    // Transport drops (e.g. the OS suspends this app's network while the
+                    // user is in Telegram) must not kill a still-valid server-side flow.
+                    if (
+                        step.failure == AuthFailure.ConnectionLost &&
+                            transientFailures < MAX_TRANSIENT_POLL_FAILURES &&
+                            !expiry.hasExpired()
+                    ) {
+                        transientFailures++
+                        nextDelayMs = minOf(nextDelayMs * 2, MAX_TRANSIENT_POLL_DELAY_MS)
+                        continue
+                    }
+                    return@flow emit(AuthQrEvent.Failed(step.failure))
+                }
             }
         }
     }
@@ -417,6 +520,8 @@ class ModernAuthRepository(
 
     private companion object {
         const val MAX_RATE_LIMIT_RETRIES = 2
+        const val MAX_TRANSIENT_POLL_FAILURES = 30
+        const val MAX_TRANSIENT_POLL_DELAY_MS = 10_000L
         const val DEFAULT_RETRY_AFTER_MS = 5_000L
         val QR_EXPIRED_EVENT = AuthQrEvent.Failed(AuthFailure.QrExpired, isExpired = true)
     }

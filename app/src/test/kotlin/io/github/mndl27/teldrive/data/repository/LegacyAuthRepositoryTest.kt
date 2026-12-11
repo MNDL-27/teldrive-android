@@ -104,6 +104,58 @@ class LegacyAuthRepositoryTest {
     }
 
     @Test
+    fun phoneCodeSignInHashesTheCodeIntoTheSameSocketAndExchangesTheSession() = runBlocking {
+        MockWebServer().use { server ->
+            val snapshot = saveServer(server)
+            val commands = Channel<String>(Channel.UNLIMITED)
+            server.upgrade { socket, command ->
+                commands.trySend(command)
+                when {
+                    command.contains(""""message":"sendcode"""") ->
+                        socket.send("""{"type":"auth","payload":{"phoneCodeHash":"hash-1"}}""")
+                    command.contains(""""phoneCode":"00000"""") ->
+                        socket.send("""{"type":"auth","message":"PHONE_CODE_INVALID"}""")
+                    command.contains(""""phoneCode":"12345"""") ->
+                        socket.send("""{"type":"auth","message":"2FA required"}""")
+                    command.contains(""""authType":"2fa"""") -> socket.send(SUCCESS_FRAME)
+                    else -> socket.send("""{"type":"error","message":"unexpected command"}""")
+                }
+            }
+            server.enqueue(cookieResponse("phone-session"))
+            val events = Channel<AuthQrEvent>(Channel.UNLIMITED)
+            val handle =
+                repository().startPhoneSession(this, snapshot, "+919876543210", events::send)
+            try {
+                assertEquals(AuthQrEvent.PhoneCodeSent("hash-1"), events.next())
+                assertNull(handle.submitLoginCode("+919876543210", "00000", "hash-1"))
+                assertEquals(AuthQrEvent.PhoneCodeRejected, events.next())
+                assertNull(handle.submitLoginCode("+919876543210", "12345", "hash-1"))
+                assertEquals(AuthQrEvent.TwoFactorRequired(), events.next())
+                assertNull(handle.submitTwoFactorPassword("right"))
+                assertEquals(
+                    AuthQrEvent.Completed(
+                        Credential.LegacySessionCookie(
+                            "phone-session",
+                            server.url("/").originKey(),
+                        ),
+                    ),
+                    events.next(),
+                )
+                val sendCode = commands.next()
+                assertTrue(sendCode.contains(""""authType":"phone""""))
+                assertTrue(sendCode.contains(""""phoneNo":"+919876543210""""))
+                val rejected = commands.next()
+                assertTrue(rejected.contains(""""phoneCodeHash":"hash-1""""))
+                assertTrue(rejected.contains(""""phoneCode":"00000""""))
+                assertTrue(commands.next().contains(""""phoneCode":"12345""""))
+                assertTrue(commands.next().contains(""""password":"right""""))
+            } finally {
+                handle.close()
+            }
+        }
+    }
+
+    @Test
     fun rejectsMissingOrUnsafeCookiesAndDoesNotFollowExchangeRedirects() = runBlocking {
         MockWebServer().use { server ->
             MockWebServer().use { other ->

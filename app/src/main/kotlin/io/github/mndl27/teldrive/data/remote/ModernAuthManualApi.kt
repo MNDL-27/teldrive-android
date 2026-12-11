@@ -1,5 +1,6 @@
 package io.github.mndl27.teldrive.data.remote
 
+import io.github.mndl27.teldrive.data.remote.generated.model.TelegramCodeVerifyRequest
 import io.github.mndl27.teldrive.data.remote.generated.model.TelegramQRLoginPollRequest
 import io.github.mndl27.teldrive.data.remote.generated.model.UserProfile
 import okhttp3.ResponseBody
@@ -14,6 +15,12 @@ internal interface ModernAuthManualApi {
     suspend fun telegramQrPollRaw(
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: TelegramQRLoginPollRequest,
+    ): Response<ResponseBody>
+
+    @POST("v1/auth/telegram/verify-code")
+    suspend fun telegramVerifyCodeRaw(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: TelegramCodeVerifyRequest,
     ): Response<ResponseBody>
 
     @GET("v1/me")

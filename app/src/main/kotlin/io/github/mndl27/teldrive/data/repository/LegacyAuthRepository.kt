@@ -47,6 +47,33 @@ interface LegacyQrSessionHandle {
     fun close()
 }
 
+interface LegacyPhoneSessionHandle {
+    fun submitLoginCode(phoneNo: String, code: String, phoneCodeHash: String): AuthFailure?
+
+    fun submitTwoFactorPassword(password: String): AuthFailure?
+
+    fun close()
+}
+
+private class LegacySocketSession(
+    private val job: kotlinx.coroutines.Job,
+    private val passwordRequested: AtomicBoolean,
+    private val sendMessage: (LegacyWsClientMessage) -> Boolean,
+) {
+    fun send(message: LegacyWsClientMessage): AuthFailure? =
+        if (job.isActive && sendMessage(message)) null else AuthFailure.ConnectionLost
+
+    fun submitTwoFactorPassword(password: String): AuthFailure? {
+        if (password.isBlank()) return AuthFailure.BlankInput
+        if (!job.isActive || !passwordRequested.get()) return AuthFailure.ConnectionLost
+        return send(LegacyWsClientMessage("2fa", "", password))
+    }
+
+    fun close() {
+        job.cancel()
+    }
+}
+
 /** Telegram authentication and cookie sessions on Teldrive 1.8.3. */
 class LegacyAuthRepository(
     private val webSocketOkHttpClient: OkHttpClient,
@@ -60,6 +87,66 @@ class LegacyAuthRepository(
         snapshot: ActiveRequestSnapshot,
         onEvent: suspend (AuthQrEvent) -> Unit,
     ): LegacyQrSessionHandle {
+        val session =
+            openSession(
+                scope,
+                snapshot,
+                onEvent,
+                initialMessage = LegacyWsClientMessage("qr", ""),
+                awaitFirstEvent = true,
+            )
+        return object : LegacyQrSessionHandle {
+            override fun submitTwoFactorPassword(password: String): AuthFailure? =
+                session.submitTwoFactorPassword(password)
+
+            override fun close() = session.close()
+        }
+    }
+
+    fun startPhoneSession(
+        scope: CoroutineScope,
+        snapshot: ActiveRequestSnapshot,
+        phoneNo: String,
+        onEvent: suspend (AuthQrEvent) -> Unit,
+    ): LegacyPhoneSessionHandle {
+        val session =
+            openSession(
+                scope,
+                snapshot,
+                onEvent,
+                initialMessage = LegacyWsClientMessage("phone", "sendcode", phoneNo = phoneNo),
+                awaitFirstEvent = false,
+            )
+        return object : LegacyPhoneSessionHandle {
+            override fun submitLoginCode(
+                phoneNo: String,
+                code: String,
+                phoneCodeHash: String,
+            ): AuthFailure? =
+                session.send(
+                    LegacyWsClientMessage(
+                        "phone",
+                        "signin",
+                        phoneNo = phoneNo,
+                        phoneCodeHash = phoneCodeHash,
+                        phoneCode = code,
+                    ),
+                )
+
+            override fun submitTwoFactorPassword(password: String): AuthFailure? =
+                session.submitTwoFactorPassword(password)
+
+            override fun close() = session.close()
+        }
+    }
+
+    private fun openSession(
+        scope: CoroutineScope,
+        snapshot: ActiveRequestSnapshot,
+        onEvent: suspend (AuthQrEvent) -> Unit,
+        initialMessage: LegacyWsClientMessage?,
+        awaitFirstEvent: Boolean,
+    ): LegacySocketSession {
         val frames = Channel<SocketFrame>(Channel.BUFFERED)
         val passwordRequested = AtomicBoolean(false)
         val socketOpened = AtomicBoolean(false)
@@ -71,17 +158,21 @@ class LegacyAuthRepository(
         val socket =
             webSocketOkHttpClient.newWebSocket(
                 request,
-                socketListener(frames, socketOpened, snapshot),
+                socketListener(frames, socketOpened, snapshot, initialMessage),
             )
         val job =
             scope.launch(dispatchers.io) {
                 var event =
-                    withTimeoutOrNull(initialConnectTimeoutMs) { frames.nextEvent(false) }
-                        ?: run {
-                            socket.cancel()
-                            onEvent(AuthQrEvent.Failed(AuthFailure.ConnectionLost))
-                            return@launch
-                        }
+                    if (awaitFirstEvent) {
+                        withTimeoutOrNull(initialConnectTimeoutMs) { frames.nextEvent(false) }
+                            ?: run {
+                                socket.cancel()
+                                onEvent(AuthQrEvent.Failed(AuthFailure.ConnectionLost))
+                                return@launch
+                            }
+                    } else {
+                        frames.nextEvent(false)
+                    }
                 while (true) {
                     when (val current = event) {
                         is SocketEvent.Exchange -> {
@@ -108,21 +199,11 @@ class LegacyAuthRepository(
             if (cause != null && !socketOpened.get()) socket.cancel()
             else socket.close(NORMAL_CLOSURE, null)
         }
-        return object : LegacyQrSessionHandle {
-            override fun submitTwoFactorPassword(password: String): AuthFailure? {
-                if (password.isBlank()) return AuthFailure.BlankInput
-                if (!job.isActive || !passwordRequested.get()) return AuthFailure.ConnectionLost
-                return if (
-                    socket.send(json.encodeToString(LegacyWsClientMessage("2fa", "", password)))
-                ) {
-                    null
-                } else AuthFailure.ConnectionLost
-            }
-
-            override fun close() {
-                job.cancel()
-            }
-        }
+        return LegacySocketSession(
+            job,
+            passwordRequested,
+            sendMessage = { message -> socket.send(json.encodeToString(message)) },
+        )
     }
 
     suspend fun verifyActiveSession(
@@ -189,11 +270,14 @@ class LegacyAuthRepository(
         frames: Channel<SocketFrame>,
         socketOpened: AtomicBoolean,
         snapshot: ActiveRequestSnapshot,
+        initialMessage: LegacyWsClientMessage?,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 socketOpened.set(true)
-                if (!webSocket.send(json.encodeToString(LegacyWsClientMessage("qr", "")))) {
+                if (
+                    initialMessage != null && !webSocket.send(json.encodeToString(initialMessage))
+                ) {
                     frames.close()
                 }
             }
@@ -250,10 +334,14 @@ class LegacyAuthRepository(
                             ?.let { SocketEvent.Exchange(it) }
                             ?: SocketEvent.Update(AuthQrEvent.Failed(AuthFailure.NetworkError))
                     "2FA required" -> SocketEvent.Update(AuthQrEvent.TwoFactorRequired())
+                    "PHONE_CODE_INVALID" -> SocketEvent.Update(AuthQrEvent.PhoneCodeRejected)
                     else ->
-                        frame.payload?.string("token")?.let {
-                            SocketEvent.Update(AuthQrEvent.QrReady(it))
+                        frame.payload?.string("phoneCodeHash")?.let {
+                            SocketEvent.Update(AuthQrEvent.PhoneCodeSent(it))
                         }
+                            ?: frame.payload?.string("token")?.let {
+                                SocketEvent.Update(AuthQrEvent.QrReady(it))
+                            }
                 }
             "error" -> SocketEvent.Update(parseError(frame.message.orEmpty(), passwordRequested))
             else -> null
@@ -268,6 +356,10 @@ class LegacyAuthRepository(
                 AuthQrEvent.Failed(AuthFailure.QrExpired, isExpired = true)
             message.contains("user not allowed", ignoreCase = true) ->
                 AuthQrEvent.Failed(AuthFailure.InvalidCredential)
+            message.contains("PHONE_NUMBER_INVALID", ignoreCase = true) ->
+                AuthQrEvent.Failed(AuthFailure.InvalidCredential)
+            message.contains("FLOOD_WAIT", ignoreCase = true) ->
+                AuthQrEvent.Failed(AuthFailure.NetworkError)
             else -> AuthQrEvent.Failed(AuthFailure.ConnectionLost)
         }
 

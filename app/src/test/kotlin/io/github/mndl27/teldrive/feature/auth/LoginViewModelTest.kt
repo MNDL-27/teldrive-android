@@ -227,12 +227,80 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun legacyPhoneCodeSignInWorksOnTheSameDeviceAsTelegram() = runBlocking {
+        MockWebServer().use { server ->
+            val vm = viewModel(saveProfile(server, ServerApiFamily.Legacy183))
+            vm.selectTab(LoginTab.PhoneCode)
+            assertEquals(LoginTab.PhoneCode, vm.uiState.value.selectedTab)
+
+            vm.onPhoneNumberChanged("98765")
+            vm.submitPhoneNumber()
+            assertEquals(
+                AuthFailure.InvalidCredential,
+                (vm.uiState.value.phoneState as PhoneLoginUiState.EnterPhone).inlineError,
+            )
+            assertEquals(0, server.requestCount)
+
+            server.upgrade { socket, text ->
+                when {
+                    text.contains("\"message\":\"sendcode\"") ->
+                        socket.send("""{"type":"auth","payload":{"phoneCodeHash":"hash-1"}}""")
+                    text.contains("\"phoneCode\":\"00000\"") ->
+                        socket.send("""{"type":"auth","message":"PHONE_CODE_INVALID"}""")
+                    text.contains("\"phoneCode\":\"12345\"") ->
+                        socket.send("""{"type":"auth","message":"2FA required"}""")
+                    text.contains("\"authType\":\"2fa\"") -> socket.send(LEGACY_SUCCESS)
+                    else -> socket.send("""{"type":"error","message":"unexpected command"}""")
+                }
+            }
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(204)
+                    .addHeader("Set-Cookie", "access_token=session; Path=/")
+                    .build(),
+            )
+            vm.onPhoneNumberChanged("+91 98765-43210")
+            vm.submitPhoneNumber()
+            val codeStep = vm.awaitPhone<PhoneLoginUiState.EnterCode>()
+            assertEquals("+919876543210", codeStep.phoneNumber)
+            assertEquals("hash-1", codeStep.phoneCodeHash)
+
+            vm.onPhoneCodeChanged("00000")
+            vm.submitPhoneCode()
+            val rejected =
+                vm.awaitPhone<PhoneLoginUiState.EnterCode> {
+                    it.inlineError == AuthFailure.InvalidCredential
+                }
+            assertEquals("", rejected.code)
+
+            vm.onPhoneCodeChanged("12345")
+            vm.submitPhoneCode()
+            vm.awaitPhone<PhoneLoginUiState.PasswordRequired>()
+            vm.onPhonePasswordChanged("right")
+            vm.submitPhonePassword()
+            assertTrue(authenticated().credential is Credential.LegacySessionCookie)
+            assertEquals(
+                "session",
+                (container.credentialStore.readSnapshot().credential
+                        as Credential.LegacySessionCookie)
+                    .accessToken,
+            )
+            server.expect("/api/auth/ws")
+            server.expect("/api/auth/login")
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
     fun onlyTelegramLoginLinksCanBecomeQrCodesOrExternalActions() {
         assertTrue(isTelegramLoginUrl("tg://login?token=abc-_123"))
         assertFalse(isTelegramLoginUrl("https://login?token=abc"))
         assertFalse(isTelegramLoginUrl("tg://resolve?domain=example"))
         assertFalse(isTelegramLoginUrl("tg://login?token="))
         assertFalse(isTelegramLoginUrl("tg://login?other=abc"))
+        assertTrue(isValidPhoneNumber(normalizePhoneNumber("+91 98765-43210")))
+        assertFalse(isValidPhoneNumber(normalizePhoneNumber("9876543210")))
+        assertFalse(isValidPhoneNumber(normalizePhoneNumber("+012345678")))
     }
 
     private suspend fun saveProfile(
@@ -281,6 +349,13 @@ class LoginViewModelTest {
     ): T =
         withTimeout(5_000) {
             uiState.first { it.qrState is T && predicate(it.qrState) }.qrState as T
+        }
+
+    private suspend inline fun <reified T : PhoneLoginUiState> LoginViewModel.awaitPhone(
+        crossinline predicate: (T) -> Boolean = { true },
+    ): T =
+        withTimeout(5_000) {
+            uiState.first { it.phoneState is T && predicate(it.phoneState) }.phoneState as T
         }
 
     private fun MockWebServer.expect(path: String): RecordedRequest =

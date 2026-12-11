@@ -8,6 +8,9 @@ internal data class LegacyWsClientMessage(
     val authType: String,
     val message: String,
     val password: String? = null,
+    val phoneNo: String? = null,
+    val phoneCodeHash: String? = null,
+    val phoneCode: String? = null,
 )
 
 @Serializable

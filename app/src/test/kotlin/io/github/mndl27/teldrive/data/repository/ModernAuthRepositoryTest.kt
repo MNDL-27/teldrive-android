@@ -283,6 +283,63 @@ class ModernAuthRepositoryTest {
     }
 
     @Test
+    fun phoneCodeStartsVerifiesAndMapsPasswordAndRejectionSteps() = runBlocking {
+        MockWebServer().use { server ->
+            saveServer(server)
+            val repository = repository()
+            val expiry = Instant.ofEpochMilli(QR_EXPIRY)
+
+            server.enqueue(
+                MockResponse(
+                    code = 201,
+                    body =
+                        """{"flowId":"$FLOW_ID","expiresAt":"$expiry","passwordRequired":false}""",
+                ),
+            )
+            assertEquals(
+                AuthResult.Success(ModernPhoneSessionStart(FLOW_ID, QR_EXPIRY)),
+                repository.startPhoneSession("+919876543210"),
+            )
+            server.expectTelegramRequest("start", """{"phoneNumber":"+919876543210"}""")
+
+            server.enqueue(MockResponse(code = 401))
+            assertEquals(
+                ModernPhoneVerifyStep.CodeRejected,
+                repository.verifyPhoneCodeStep(FLOW_ID, "00000"),
+            )
+            server.expectTelegramRequest("verify-code", """{"flowId":"$FLOW_ID","code":"00000"}""")
+
+            server.enqueue(
+                MockResponse(
+                    code = 202,
+                    body =
+                        """{"flowId":"$FLOW_ID","expiresAt":"$expiry","passwordRequired":true}""",
+                ),
+            )
+            assertEquals(
+                ModernPhoneVerifyStep.PasswordRequired(FLOW_ID),
+                repository.verifyPhoneCodeStep(FLOW_ID, "12345"),
+            )
+            server.expectTelegramRequest("verify-code", """{"flowId":"$FLOW_ID","code":"12345"}""")
+
+            server.enqueue(MockResponse(body = TOKEN_PAIR))
+            assertEquals(
+                ModernPhoneVerifyStep.Completed(ROTATED_CREDENTIAL),
+                repository.verifyPhoneCodeStep(FLOW_ID, "12345"),
+            )
+            server.expectTelegramRequest("verify-code", """{"flowId":"$FLOW_ID","code":"12345"}""")
+
+            server.enqueue(MockResponse(code = 410))
+            assertEquals(
+                ModernPhoneVerifyStep.Expired,
+                repository.verifyPhoneCodeStep(FLOW_ID, "12345"),
+            )
+            server.expectTelegramRequest("verify-code", """{"flowId":"$FLOW_ID","code":"12345"}""")
+            assertEquals(5, server.requestCount)
+        }
+    }
+
+    @Test
     fun startsAndPollsQrUntilCompletionWithFreshKeysAndRotatedUrl() = runTest {
         MockWebServer().use { server ->
             saveServer(server, Credential.ApiKey("stored"))

@@ -104,16 +104,19 @@ internal fun LoginScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
-        if (uiState.profile.apiFamily == ServerApiFamily.Modern) {
-            LoginTabs(
-                uiState.selectedTab,
-                enabled = !uiState.personalState.isVerifying,
-                onSelect = model::selectTab,
-            )
-            Spacer(Modifier.height(16.dp))
-        }
+        LoginTabs(
+            uiState.selectedTab,
+            availableTabs =
+                if (uiState.profile.apiFamily == ServerApiFamily.Modern)
+                    listOf(LoginTab.Telegram, LoginTab.PhoneCode, LoginTab.KeyOrToken)
+                else listOf(LoginTab.Telegram, LoginTab.PhoneCode),
+            enabled = !uiState.personalState.isVerifying,
+            onSelect = model::selectTab,
+        )
+        Spacer(Modifier.height(16.dp))
         when (uiState.selectedTab) {
             LoginTab.Telegram -> TelegramSignIn(uiState.qrState, uiState.profile.baseUrl, model)
+            LoginTab.PhoneCode -> PhoneSignIn(uiState.phoneState, model)
             LoginTab.KeyOrToken ->
                 PersonalSignIn(
                     uiState.personalState,
@@ -128,20 +131,27 @@ internal fun LoginScreen(
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun LoginTabs(selected: LoginTab, enabled: Boolean, onSelect: (LoginTab) -> Unit) {
-    PrimaryTabRow(selectedTabIndex = selected.ordinal) {
-        Tab(
-            selected = selected == LoginTab.Telegram,
-            onClick = { onSelect(LoginTab.Telegram) },
-            enabled = enabled,
-            text = { Text(stringResource(R.string.login_telegram), maxLines = 2) },
-        )
-        Tab(
-            selected = selected == LoginTab.KeyOrToken,
-            onClick = { onSelect(LoginTab.KeyOrToken) },
-            enabled = enabled,
-            text = { Text(stringResource(R.string.login_key_or_token), maxLines = 2) },
-        )
+private fun LoginTabs(
+    selected: LoginTab,
+    availableTabs: List<LoginTab>,
+    enabled: Boolean,
+    onSelect: (LoginTab) -> Unit,
+) {
+    PrimaryTabRow(selectedTabIndex = availableTabs.indexOf(selected).coerceAtLeast(0)) {
+        availableTabs.forEach { tab ->
+            val label =
+                when (tab) {
+                    LoginTab.Telegram -> R.string.login_telegram
+                    LoginTab.PhoneCode -> R.string.login_phone_code
+                    LoginTab.KeyOrToken -> R.string.login_key_or_token
+                }
+            Tab(
+                selected = selected == tab,
+                onClick = { onSelect(tab) },
+                enabled = enabled,
+                text = { Text(stringResource(label), maxLines = 2) },
+            )
+        }
     }
 }
 
@@ -172,11 +182,14 @@ private fun TelegramSignIn(state: QrLoginUiState, baseUrl: String, model: LoginV
                 )
             is QrLoginUiState.TwoFactor ->
                 TwoFactorForm(
-                    state,
-                    model::onTwoFactorPasswordChanged,
-                    model::toggleTwoFactorPasswordVisibility,
-                    model::submitTwoFactorPassword,
-                    model::cancelQrSignIn,
+                    password = state.password,
+                    onPasswordChanged = model::onTwoFactorPasswordChanged,
+                    isPasswordVisible = state.isPasswordVisible,
+                    onToggleVisibility = model::toggleTwoFactorPasswordVisibility,
+                    onSubmit = model::submitTwoFactorPassword,
+                    onCancel = model::cancelQrSignIn,
+                    isSubmitting = state.isSubmitting,
+                    inlineError = state.inlineError,
                 )
             is QrLoginUiState.Failed -> {
                 SessionNotice(qrErrorMessage(state, baseUrl), isError = true)
@@ -201,15 +214,9 @@ private fun QrReady(
 ) {
     val context = LocalContext.current
     val type = MaterialTheme.typography
-    // Same-device sign-in first: it is the common case and must stay above the QR code,
-    // which alone needs a second device to scan it.
-    Text(stringResource(R.string.login_telegram_same_device), style = type.labelLarge)
-    Text(stringResource(R.string.login_telegram_same_device_help), style = type.bodyMedium)
-    SignInButton(
-        stringResource(R.string.login_telegram_open),
-        { if (!launchTelegram(context, qr.qrUrl)) onMissingClient() },
-        modifier = Modifier.fillMaxWidth(),
-    )
+    // Telegram on Android deliberately refuses to approve a tg://login link from the
+    // same device, so QR sign-in needs a second screen to scan. Same-device users
+    // should use the Phone code tab instead.
     Text(stringResource(R.string.login_telegram_scan_or), style = type.labelLarge)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TelegramQrCode(qr.matrix) }
     val status =
@@ -224,6 +231,12 @@ private fun QrReady(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        OutlinedButton(
+            onClick = { if (!launchTelegramScanner(context)) onMissingClient() },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) {
+            Text(stringResource(R.string.login_telegram_open_scanner))
+        }
         OutlinedButton(
             onClick = { if (copyLoginLink(context, qr.qrUrl)) onLinkCopied(qr.qrUrl) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -301,11 +314,14 @@ private fun TelegramQrCode(matrix: QrMatrix) {
 
 @Composable
 private fun TwoFactorForm(
-    state: QrLoginUiState.TwoFactor,
+    password: String,
     onPasswordChanged: (String) -> Unit,
+    isPasswordVisible: Boolean,
     onToggleVisibility: () -> Unit,
     onSubmit: () -> Unit,
     onCancel: () -> Unit,
+    isSubmitting: Boolean,
+    inlineError: AuthFailure?,
 ) {
     val type = MaterialTheme.typography
     Text(
@@ -315,18 +331,22 @@ private fun TwoFactorForm(
     )
     Text(stringResource(R.string.login_two_factor_help), style = type.bodyMedium)
     SecretField(
-        state.password,
+        password,
         onPasswordChanged,
         stringResource(R.string.login_password),
-        state.isPasswordVisible,
+        isPasswordVisible,
         onToggleVisibility,
         onSubmit,
-        enabled = !state.isSubmitting,
+        enabled = !isSubmitting,
         error =
-            state.inlineError?.let { error ->
-                if (error == AuthFailure.BlankInput)
-                    stringResource(R.string.login_error_password_blank)
-                else stringResource(R.string.login_error_password_rejected)
+            inlineError?.let { error ->
+                stringResource(
+                    when (error) {
+                        AuthFailure.BlankInput -> R.string.login_error_password_blank
+                        AuthFailure.ConnectionLost -> R.string.login_error_connection
+                        else -> R.string.login_error_password_rejected
+                    },
+                )
             },
         showDescription = stringResource(R.string.login_show_password),
         hideDescription = stringResource(R.string.login_hide_password),
@@ -336,10 +356,155 @@ private fun TwoFactorForm(
             stringResource(R.string.login_verify_password),
             onSubmit,
             busyLabel =
-                if (state.isSubmitting) stringResource(R.string.login_verifying_password) else null,
+                if (isSubmitting) stringResource(R.string.login_verifying_password) else null,
         )
     }
 }
+
+@Composable
+private fun PhoneSignIn(state: PhoneLoginUiState, model: LoginViewModel) {
+    val type = MaterialTheme.typography
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when (state) {
+            is PhoneLoginUiState.EnterPhone -> {
+                Text(stringResource(R.string.login_phone_heading), style = type.labelLarge)
+                Text(stringResource(R.string.login_phone_help), style = type.bodyMedium)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = state.number,
+                        onValueChange = model::onPhoneNumberChanged,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.isSending,
+                        label = { Text(stringResource(R.string.login_phone_number)) },
+                        isError = state.inlineError != null,
+                        singleLine = true,
+                        textStyle = type.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = ImeAction.Done,
+                            ),
+                        keyboardActions = KeyboardActions(onDone = { model.submitPhoneNumber() }),
+                        supportingText = {
+                            if (state.inlineError != null) {
+                                Text(
+                                    stringResource(phoneNumberError(state.inlineError)),
+                                    Modifier.announceChanges(),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            } else {
+                                Text(
+                                    stringResource(R.string.login_phone_helper),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                    )
+                }
+                SignInButton(
+                    stringResource(R.string.login_phone_send),
+                    model::submitPhoneNumber,
+                    busyLabel =
+                        if (state.isSending) stringResource(R.string.login_phone_sending) else null,
+                )
+            }
+            is PhoneLoginUiState.EnterCode -> {
+                Text(stringResource(R.string.login_phone_code_title), style = type.labelLarge)
+                Text(
+                    stringResource(R.string.login_phone_code_help, state.phoneNumber),
+                    style = type.bodyMedium,
+                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = state.code,
+                        onValueChange = model::onPhoneCodeChanged,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.isSubmitting,
+                        label = { Text(stringResource(R.string.login_phone_code_label)) },
+                        isError = state.inlineError != null,
+                        singleLine = true,
+                        textStyle = type.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                            ),
+                        keyboardActions = KeyboardActions(onDone = { model.submitPhoneCode() }),
+                        supportingText = {
+                            if (state.inlineError != null) {
+                                Text(
+                                    stringResource(phoneCodeError(state.inlineError)),
+                                    Modifier.announceChanges(),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        },
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SignInButton(
+                        stringResource(R.string.login_phone_verify),
+                        model::submitPhoneCode,
+                        busyLabel =
+                            if (state.isSubmitting) stringResource(R.string.login_phone_verifying)
+                            else null,
+                    )
+                    TextButton(
+                        onClick = model::resendPhoneCode,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        enabled = !state.isSubmitting,
+                    ) {
+                        Text(
+                            stringResource(
+                                if (state.inlineError == AuthFailure.ConnectionLost)
+                                    R.string.login_phone_reconnect_resend
+                                else R.string.login_phone_resend,
+                            ),
+                        )
+                    }
+                    TextButton(
+                        onClick = model::useDifferentPhoneNumber,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        enabled = !state.isSubmitting,
+                    ) {
+                        Text(stringResource(R.string.login_phone_different_number))
+                    }
+                }
+            }
+            is PhoneLoginUiState.PasswordRequired ->
+                TwoFactorForm(
+                    password = state.password,
+                    onPasswordChanged = model::onPhonePasswordChanged,
+                    isPasswordVisible = state.isPasswordVisible,
+                    onToggleVisibility = model::togglePhonePasswordVisibility,
+                    onSubmit = model::submitPhonePassword,
+                    onCancel = model::useDifferentPhoneNumber,
+                    isSubmitting = state.isSubmitting,
+                    inlineError = state.inlineError,
+                )
+        }
+    }
+}
+
+private fun phoneNumberError(error: AuthFailure): Int =
+    when (error) {
+        AuthFailure.QrExpired -> R.string.login_error_code_expired
+        AuthFailure.InvalidCredential -> R.string.login_error_phone_invalid
+        AuthFailure.ConnectionLost -> R.string.login_error_connection
+        else -> R.string.login_error_phone_send_failed
+    }
+
+private fun phoneCodeError(error: AuthFailure): Int =
+    when (error) {
+        AuthFailure.BlankInput -> R.string.login_error_code_blank
+        AuthFailure.InvalidCredential -> R.string.login_error_code_rejected
+        AuthFailure.QrExpired -> R.string.login_error_code_expired
+        AuthFailure.ConnectionLost -> R.string.login_error_connection
+        else -> R.string.login_error_phone_send_failed
+    }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -540,12 +705,12 @@ private val telegramPackages =
         "org.thunderdog.challegram",
     )
 
-private fun launchTelegram(context: Context, url: String): Boolean {
-    if (!isTelegramLoginUrl(url)) return false
-    val uri = url.toUri().normalizeScheme()
+private fun launchTelegramScanner(context: Context): Boolean {
+    // tg://scanqr opens Telegram's own QR-login scanner (Settings > Devices > Link
+    // Desktop Device). Opening a tg://login link instead only shows Telegram's
+    // "scan the code" notice, so it can never approve a sign-in from this device.
+    val uri = "tg://scanqr".toUri().normalizeScheme()
     if (startTelegramActivity(context, Intent(Intent.ACTION_VIEW, uri))) return true
-    // Fall back to the known Telegram apps explicitly, in case another app claims the
-    // tg:// scheme or the implicit resolver cannot be used.
     return telegramPackages.any { pkg ->
         startTelegramActivity(context, Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
     }

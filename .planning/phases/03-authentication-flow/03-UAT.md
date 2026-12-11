@@ -13,7 +13,7 @@ Use the signed GitHub prerelease whose commit includes Phase 3. Publishing requi
 number: 1
 name: Teldrive 1.8.3 Telegram sign-in and re-authentication
 expected: |
-  Sign-in starts on tap, survives switching to Telegram, and opens Files after approval.
+  Phone-code sign-in sends a code into Telegram on this device, survives switching to Telegram to read it, and opens Files after the code (and cloud password, if asked) is entered.
   A revoked session returns to sign-in with the saved server address and an expiry notice.
 awaiting: signed prerelease and device feedback
 
@@ -21,25 +21,25 @@ awaiting: signed prerelease and device feedback
 
 ### 1. Teldrive 1.8.3 Telegram sign-in and re-authentication
 
-Open the saved 1.8.3 profile. Tap **Sign in with Telegram**. Without scrolling, the **Telegram on this device?** section and **Open in Telegram** button appear above the QR code — tap **Open in Telegram**. Confirm the sign-in and return to Teldrive. If the account uses Two-Step Verification, enter the Telegram cloud password. Force-stop and reopen Teldrive offline, then reconnect and tap **Verify session**. Revoke the session on the server and tap **Verify session** again. Sign in again and try both **Sign out** and **Change server**.
+Open the saved 1.8.3 profile. On the **Phone code** tab, enter your Telegram number with country code (spaces are OK) and tap **Send login code**. Switch to Telegram, read the login code, return to Teldrive, and enter it. First submit a wrong code and confirm the inline rejection, then the latest code. If the account uses Two-Step Verification, enter the Telegram cloud password. Force-stop and reopen Teldrive offline, then reconnect and tap **Verify session**. Revoke the session on the server and tap **Verify session** again. Sign in again (phone code) and try both **Sign out** and **Change server**. Optionally also try QR sign-in by scanning the code with Telegram on another device — note Telegram refuses to approve a QR/link login from the same device it is installed on, so do not use a login link for approval there.
 
-expected: The legacy screen offers Telegram sign-in. Approval opens Files, an offline relaunch restores Files, and verification confirms the active session. Revocation returns to sign-in with **Session expired — sign in again** and the same server. Sign-out keeps the server address. Confirming **Reset server** returns to the setup screen.
+expected: The legacy screen offers QR and phone-code sign-in. A correct code (and password, when asked) opens Files, an offline relaunch restores Files, and verification confirms the active session. Revocation returns to sign-in with **Session expired — sign in again** and the same server. Sign-out keeps the server address. Confirming **Reset server** returns to the setup screen.
 
 result: [pending]
 
 ### 2. Teldrive 2.0.14+ Telegram, API key, and Bearer JWT
 
-Connect to a modern server. Try Telegram approval by deep link or by scanning the displayed QR. Use **Key or Token** to submit a rejected credential, then try both valid **API Key** and **Bearer JWT** credentials. Verify the active session. Exercise a refreshable expired access token and then a revoked session or invalid refresh token.
+Connect to a modern server. On the **Phone code** tab, request a code for your number, submit a wrong code, then the latest code (plus the cloud password if asked). Try scanning the displayed QR with Telegram on another device. Use **Key or Token** to submit a rejected credential, then try both valid **API Key** and **Bearer JWT** credentials. Verify the active session. Exercise a refreshable expired access token and then a revoked session or invalid refresh token.
 
-expected: Both sign-in tabs work. A rejected credential leaves its form editable. Valid credentials open Files and persist across process death. A successful refresh keeps the session active. A failed refresh returns to sign-in with the saved profile.
+expected: All sign-in tabs work. A rejected code or credential leaves its form editable. Valid sign-ins open Files and persist across process death. A successful refresh keeps the session active. A failed refresh returns to sign-in with the saved profile.
 
 result: [pending]
 
 ### 3. Telegram link fallback
 
-Use a device or Android profile without Telegram. Start QR sign-in and tap **Open in Telegram**. Tap **Copy login link** (always shown under the QR code).
+Use a device or Android profile without Telegram. Start QR sign-in and tap **Open Telegram QR scanner**. Tap **Copy login link** (always shown under the QR code).
 
-expected: The QR stays visible and the screen shows the missing-app notice and **Login link copied**. Android 13+ masks the sensitive clipboard preview.
+expected: The QR stays visible and the screen shows the missing-app notice and **Login link copied**. Android 13+ masks the sensitive clipboard preview. On a device with Telegram, **Open Telegram QR scanner** opens Telegram's own QR-login scanner (it cannot approve from a link on the same device; use phone code there).
 
 result: [pending]
 

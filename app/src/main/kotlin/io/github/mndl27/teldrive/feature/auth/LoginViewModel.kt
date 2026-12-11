@@ -16,8 +16,10 @@ import io.github.mndl27.teldrive.data.model.AuthQrEvent
 import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.model.PersonalCredentialType
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
+import io.github.mndl27.teldrive.data.repository.LegacyPhoneSessionHandle
 import io.github.mndl27.teldrive.data.repository.LegacyQrSessionHandle
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
+import io.github.mndl27.teldrive.data.repository.ModernPhoneVerifyStep
 import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +34,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class LoginTab {
     Telegram,
+    PhoneCode,
     KeyOrToken,
 }
 
@@ -69,6 +72,29 @@ internal sealed interface QrLoginUiState {
     ) : QrLoginUiState
 }
 
+internal sealed interface PhoneLoginUiState {
+    data class EnterPhone(
+        val number: String = "",
+        val inlineError: AuthFailure? = null,
+        val isSending: Boolean = false,
+    ) : PhoneLoginUiState
+
+    data class EnterCode(
+        val phoneNumber: String,
+        val phoneCodeHash: String? = null,
+        val code: String = "",
+        val inlineError: AuthFailure? = null,
+        val isSubmitting: Boolean = false,
+    ) : PhoneLoginUiState
+
+    data class PasswordRequired(
+        val password: String = "",
+        val isPasswordVisible: Boolean = false,
+        val isSubmitting: Boolean = false,
+        val inlineError: AuthFailure? = null,
+    ) : PhoneLoginUiState
+}
+
 internal data class PersonalCredentialUiState(
     val type: PersonalCredentialType = PersonalCredentialType.ApiKey,
     val secret: String = "",
@@ -82,6 +108,7 @@ internal data class LoginUiState(
     val showSessionExpiredNotice: Boolean = false,
     val selectedTab: LoginTab = LoginTab.Telegram,
     val qrState: QrLoginUiState = QrLoginUiState.Idle,
+    val phoneState: PhoneLoginUiState = PhoneLoginUiState.EnterPhone(),
     val personalState: PersonalCredentialUiState = PersonalCredentialUiState(),
 )
 
@@ -101,6 +128,14 @@ internal class LoginViewModel(
     }
 
     private var qrAttempt: QrAttempt? = null
+
+    private class PhoneAttempt(val snapshot: ActiveRequestSnapshot, val scope: CoroutineScope) {
+        var legacyHandle: LegacyPhoneSessionHandle? = null
+        var phoneNumber: String = ""
+        var flowId: String? = null
+    }
+
+    private var phoneAttempt: PhoneAttempt? = null
     private var personalJob: Job? = null
 
     init {
@@ -109,15 +144,23 @@ internal class LoginViewModel(
 
     fun selectTab(tab: LoginTab) {
         val current = state.value
-        if (
-            profile.apiFamily != ServerApiFamily.Modern ||
-                current.selectedTab == tab ||
-                current.personalState.isVerifying
-        )
-            return
-        if (tab == LoginTab.KeyOrToken) cancelQrSignIn()
+        if (profile.apiFamily != ServerApiFamily.Modern && tab == LoginTab.KeyOrToken) return
+        if (current.selectedTab == tab || current.personalState.isVerifying) return
+        if (tab != LoginTab.Telegram) cancelQrSignIn()
+        if (tab != LoginTab.PhoneCode) {
+            val number = phoneNumberFrom(current.phoneState)
+            cancelActivePhone()
+            setPhone(PhoneLoginUiState.EnterPhone(number = number))
+        }
         state.update { it.copy(selectedTab = tab) }
     }
+
+    private fun phoneNumberFrom(phoneState: PhoneLoginUiState): String =
+        when (phoneState) {
+            is PhoneLoginUiState.EnterPhone -> phoneState.number
+            is PhoneLoginUiState.EnterCode -> phoneState.phoneNumber
+            is PhoneLoginUiState.PasswordRequired -> phoneAttempt?.phoneNumber.orEmpty()
+        }
 
     fun startQrSignIn() {
         val current = state.value
@@ -207,6 +250,8 @@ internal class LoginViewModel(
                     state.value = LoginUiState(profile)
                 } else failQr(failure)
             }
+            is AuthQrEvent.PhoneCodeSent,
+            is AuthQrEvent.PhoneCodeRejected -> Unit // phone mode only; handled by onPhoneEvent
             is AuthQrEvent.Failed -> failQr(event.failure, event.isExpired)
         }
     }
@@ -292,6 +337,341 @@ internal class LoginViewModel(
         if (current.qrUrl == url) setQr(current.copy(linkCopied = true))
     }
 
+    fun onPhoneNumberChanged(number: String) {
+        val form = state.value.phoneState as? PhoneLoginUiState.EnterPhone ?: return
+        if (!form.isSending) setPhone(form.copy(number = number, inlineError = null))
+    }
+
+    fun submitPhoneNumber() {
+        val current = state.value
+        val form = current.phoneState as? PhoneLoginUiState.EnterPhone ?: return
+        if (form.isSending || current.selectedTab != LoginTab.PhoneCode) return
+        val normalized = normalizePhoneNumber(form.number)
+        if (!isValidPhoneNumber(normalized)) {
+            setPhone(form.copy(inlineError = AuthFailure.InvalidCredential))
+            return
+        }
+        val snapshot =
+            loginSnapshot()
+                ?: run {
+                    setPhone(form.copy(inlineError = AuthFailure.StorageError))
+                    return
+                }
+        setPhone(
+            PhoneLoginUiState.EnterPhone(
+                number = normalized,
+                inlineError = null,
+                isSending = true,
+            ),
+        )
+        requestPhoneCode(snapshot, normalized)
+    }
+
+    fun onPhoneCodeChanged(code: String) {
+        val form = state.value.phoneState as? PhoneLoginUiState.EnterCode ?: return
+        if (!form.isSubmitting) {
+            setPhone(
+                form.copy(
+                    code = code.filter { it.isDigit() }.take(MAX_PHONE_CODE_LENGTH),
+                    inlineError = null,
+                ),
+            )
+        }
+    }
+
+    fun submitPhoneCode() {
+        val form = state.value.phoneState as? PhoneLoginUiState.EnterCode ?: return
+        if (form.isSubmitting) return
+        if (form.code.isBlank()) {
+            setPhone(form.copy(inlineError = AuthFailure.BlankInput))
+            return
+        }
+        val attempt = phoneAttempt ?: return
+        setPhone(form.copy(isSubmitting = true, inlineError = null))
+        when (profile.apiFamily) {
+            ServerApiFamily.Legacy183 -> {
+                val handle = attempt.legacyHandle
+                val hash = form.phoneCodeHash
+                if (handle == null || hash == null) {
+                    setPhone(
+                        form.copy(isSubmitting = false, inlineError = AuthFailure.ConnectionLost),
+                    )
+                    return
+                }
+                handle.submitLoginCode(form.phoneNumber, form.code, hash)?.let { failure ->
+                    setPhone(form.copy(isSubmitting = false, inlineError = failure))
+                }
+            }
+            ServerApiFamily.Modern -> {
+                val flowId = attempt.flowId
+                if (flowId == null) {
+                    setPhone(
+                        form.copy(isSubmitting = false, inlineError = AuthFailure.NetworkError),
+                    )
+                    return
+                }
+                attempt.scope.launch {
+                    val step =
+                        modernAuthRepository.verifyPhoneCodeStep(
+                            flowId,
+                            form.code,
+                            attempt.snapshot.profileGeneration,
+                        )
+                    if (phoneAttempt !== attempt) return@launch
+                    when (step) {
+                        is ModernPhoneVerifyStep.Completed ->
+                            onPhoneEvent(attempt, AuthQrEvent.Completed(step.credential))
+                        is ModernPhoneVerifyStep.PasswordRequired -> {
+                            attempt.flowId = step.flowId
+                            setPhone(PhoneLoginUiState.PasswordRequired())
+                        }
+                        ModernPhoneVerifyStep.CodeRejected ->
+                            setPhone(
+                                form.copy(
+                                    code = "",
+                                    isSubmitting = false,
+                                    inlineError = AuthFailure.InvalidCredential,
+                                ),
+                            )
+                        ModernPhoneVerifyStep.Expired -> expirePhoneCode(attempt)
+                        is ModernPhoneVerifyStep.Failed ->
+                            setPhone(form.copy(isSubmitting = false, inlineError = step.failure))
+                    }
+                }
+            }
+        }
+    }
+
+    fun resendPhoneCode() {
+        val form = state.value.phoneState as? PhoneLoginUiState.EnterCode ?: return
+        if (form.isSubmitting) return
+        val number = form.phoneNumber
+        val snapshot =
+            loginSnapshot()
+                ?: run {
+                    setPhone(form.copy(inlineError = AuthFailure.StorageError))
+                    return
+                }
+        cancelActivePhone()
+        setPhone(PhoneLoginUiState.EnterPhone(number = number, isSending = true))
+        requestPhoneCode(snapshot, number)
+    }
+
+    fun useDifferentPhoneNumber() {
+        val number = phoneNumberFrom(state.value.phoneState)
+        cancelActivePhone()
+        setPhone(PhoneLoginUiState.EnterPhone(number = number))
+    }
+
+    fun onPhonePasswordChanged(password: String) {
+        val form = state.value.phoneState as? PhoneLoginUiState.PasswordRequired ?: return
+        if (!form.isSubmitting) setPhone(form.copy(password = password, inlineError = null))
+    }
+
+    fun togglePhonePasswordVisibility() {
+        val form = state.value.phoneState as? PhoneLoginUiState.PasswordRequired ?: return
+        setPhone(form.copy(isPasswordVisible = !form.isPasswordVisible))
+    }
+
+    fun submitPhonePassword() {
+        val form = state.value.phoneState as? PhoneLoginUiState.PasswordRequired ?: return
+        if (form.isSubmitting) return
+        if (form.password.isBlank()) {
+            setPhone(form.copy(inlineError = AuthFailure.BlankInput))
+            return
+        }
+        val attempt = phoneAttempt ?: return
+        setPhone(form.copy(isSubmitting = true, inlineError = null))
+        when (profile.apiFamily) {
+            ServerApiFamily.Legacy183 -> {
+                val handle = attempt.legacyHandle
+                if (handle == null) {
+                    setPhone(
+                        form.copy(isSubmitting = false, inlineError = AuthFailure.ConnectionLost),
+                    )
+                    return
+                }
+                handle.submitTwoFactorPassword(form.password)?.let { failure ->
+                    setPhone(form.copy(isSubmitting = false, inlineError = failure))
+                }
+            }
+            ServerApiFamily.Modern -> {
+                val flowId = attempt.flowId
+                if (flowId == null) {
+                    setPhone(
+                        form.copy(isSubmitting = false, inlineError = AuthFailure.NetworkError),
+                    )
+                    return
+                }
+                attempt.scope.launch {
+                    when (
+                        val result =
+                            modernAuthRepository.verifyTwoFactorPassword(
+                                flowId,
+                                form.password,
+                                attempt.snapshot.profileGeneration,
+                            )
+                    ) {
+                        is AuthResult.Success ->
+                            onPhoneEvent(attempt, AuthQrEvent.Completed(result.value))
+                        is AuthResult.Failure -> {
+                            if (phoneAttempt !== attempt) return@launch
+                            if (result.failure == AuthFailure.QrExpired) expirePhoneCode(attempt)
+                            else
+                                setPhone(
+                                    form.copy(
+                                        isSubmitting = false,
+                                        inlineError = result.failure,
+                                    ),
+                                )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun requestPhoneCode(snapshot: ActiveRequestSnapshot, phoneNumber: String) {
+        cancelActivePhone()
+        val attemptScope =
+            CoroutineScope(
+                viewModelScope.coroutineContext +
+                    SupervisorJob(viewModelScope.coroutineContext[Job]) +
+                    dispatchers.main,
+            )
+        val attempt = PhoneAttempt(snapshot, attemptScope)
+        attempt.phoneNumber = phoneNumber
+        phoneAttempt = attempt
+        when (profile.apiFamily) {
+            ServerApiFamily.Legacy183 -> {
+                val handle =
+                    legacyAuthRepository.startPhoneSession(
+                        attemptScope,
+                        snapshot,
+                        phoneNumber,
+                    ) { event ->
+                        withContext(dispatchers.main) { onPhoneEvent(attempt, event) }
+                    }
+                attempt.legacyHandle = handle
+            }
+            ServerApiFamily.Modern -> {
+                attemptScope.launch {
+                    when (
+                        val result =
+                            modernAuthRepository.startPhoneSession(
+                                phoneNumber,
+                                snapshot.profileGeneration,
+                            )
+                    ) {
+                        is AuthResult.Success -> {
+                            if (phoneAttempt !== attempt) return@launch
+                            attempt.flowId = result.value.flowId
+                            setPhone(
+                                PhoneLoginUiState.EnterCode(
+                                    phoneNumber = phoneNumber,
+                                    phoneCodeHash = null,
+                                ),
+                            )
+                        }
+                        is AuthResult.Failure -> {
+                            if (phoneAttempt === attempt) {
+                                setPhone(
+                                    PhoneLoginUiState.EnterPhone(
+                                        number = phoneNumber,
+                                        inlineError = result.failure,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun onPhoneEvent(attempt: PhoneAttempt, event: AuthQrEvent) {
+        if (phoneAttempt !== attempt) return
+        when (event) {
+            is AuthQrEvent.PhoneCodeSent ->
+                setPhone(
+                    PhoneLoginUiState.EnterCode(
+                        phoneNumber = attempt.phoneNumber,
+                        phoneCodeHash = event.phoneCodeHash,
+                    ),
+                )
+            is AuthQrEvent.PhoneCodeRejected -> {
+                val form = state.value.phoneState as? PhoneLoginUiState.EnterCode
+                if (form != null) {
+                    setPhone(
+                        form.copy(
+                            code = "",
+                            isSubmitting = false,
+                            inlineError = AuthFailure.InvalidCredential,
+                        ),
+                    )
+                }
+            }
+            is AuthQrEvent.TwoFactorRequired -> setPhone(PhoneLoginUiState.PasswordRequired())
+            is AuthQrEvent.TwoFactorRejected -> {
+                val form = state.value.phoneState as? PhoneLoginUiState.PasswordRequired
+                if (form != null) {
+                    setPhone(form.copy(isSubmitting = false, inlineError = event.failure))
+                }
+            }
+            is AuthQrEvent.Completed -> {
+                val failure = persist(attempt.snapshot, event.credential)
+                if (phoneAttempt !== attempt) return
+                if (failure == null) {
+                    cancelActivePhone()
+                    state.value = LoginUiState(profile, selectedTab = LoginTab.PhoneCode)
+                } else {
+                    failPhoneEvent(attempt, failure, isExpired = false)
+                }
+            }
+            is AuthQrEvent.Failed -> failPhoneEvent(attempt, event.failure, event.isExpired)
+            is AuthQrEvent.QrReady -> Unit // not expected in phone mode
+        }
+    }
+
+    private fun failPhoneEvent(attempt: PhoneAttempt, failure: AuthFailure, isExpired: Boolean) {
+        if (phoneAttempt !== attempt) return
+        if (isExpired || failure == AuthFailure.QrExpired) {
+            expirePhoneCode(attempt)
+            return
+        }
+        when (val current = state.value.phoneState) {
+            is PhoneLoginUiState.EnterCode ->
+                setPhone(current.copy(isSubmitting = false, inlineError = failure))
+            is PhoneLoginUiState.PasswordRequired ->
+                setPhone(current.copy(isSubmitting = false, inlineError = failure))
+            is PhoneLoginUiState.EnterPhone ->
+                setPhone(current.copy(isSending = false, inlineError = failure))
+        }
+    }
+
+    private fun expirePhoneCode(attempt: PhoneAttempt) {
+        if (phoneAttempt !== attempt) return
+        val number = attempt.phoneNumber
+        cancelActivePhone()
+        setPhone(
+            PhoneLoginUiState.EnterPhone(
+                number = number,
+                inlineError = AuthFailure.QrExpired,
+            ),
+        )
+    }
+
+    private fun cancelActivePhone() {
+        val active = phoneAttempt
+        phoneAttempt = null
+        active?.legacyHandle?.close()
+        active?.scope?.cancel()
+    }
+
+    private fun setPhone(phoneState: PhoneLoginUiState) {
+        state.update { it.copy(phoneState = phoneState) }
+    }
+
     fun selectPersonalType(type: PersonalCredentialType) {
         state.update {
             val form = it.personalState
@@ -331,6 +711,7 @@ internal class LoginViewModel(
             return
         }
         cancelQrSignIn()
+        cancelActivePhone()
         val snapshot =
             loginSnapshot()
                 ?: run {
@@ -362,6 +743,7 @@ internal class LoginViewModel(
 
     fun leaveForServerSetup() {
         cancelActiveQr()
+        cancelActivePhone()
         personalJob?.cancel()
         personalJob = null
         state.value = LoginUiState(profile)
@@ -423,6 +805,15 @@ internal class LoginViewModel(
         setQr(update(form))
     }
 }
+
+private const val MAX_PHONE_CODE_LENGTH = 8
+
+internal fun normalizePhoneNumber(raw: String): String = raw.filterNot {
+    it == ' ' || it == '-' || it == '(' || it == ')'
+}
+
+internal fun isValidPhoneNumber(normalized: String): Boolean =
+    Regex("^\\+[1-9][0-9]{7,14}$").matches(normalized)
 
 internal fun isTelegramLoginUrl(url: String): Boolean {
     val uri =

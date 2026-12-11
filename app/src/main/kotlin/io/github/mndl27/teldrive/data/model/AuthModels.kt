@@ -71,4 +71,10 @@ sealed interface AuthQrEvent {
     data class Completed(val credential: Credential) : AuthQrEvent
 
     data class Failed(val failure: AuthFailure, val isExpired: Boolean = false) : AuthQrEvent
+
+    /** The server accepted a phone-code request and issued this hash for the matching sign-in. */
+    data class PhoneCodeSent(val phoneCodeHash: String) : AuthQrEvent
+
+    /** The server rejected a submitted phone login code; the user may enter the latest code. */
+    data object PhoneCodeRejected : AuthQrEvent
 }
