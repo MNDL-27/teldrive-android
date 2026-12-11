@@ -15,7 +15,7 @@ name: Teldrive 1.8.3 Telegram sign-in and re-authentication
 expected: |
   Phone-code sign-in sends a code into Telegram on this device, survives switching to Telegram to read it, and opens Files after the code (and cloud password, if asked) is entered.
   A revoked session returns to sign-in with the saved server address and an expiry notice.
-awaiting: signed prerelease and device feedback
+awaiting: remainder of test 1 (offline relaunch, revocation, sign out / change server)
 
 ## Tests
 
@@ -25,7 +25,7 @@ Open the saved 1.8.3 profile. On the **Phone code** tab, enter your Telegram num
 
 expected: The legacy screen offers QR and phone-code sign-in. A correct code (and password, when asked) opens Files, an offline relaunch restores Files, and verification confirms the active session. Revocation returns to sign-in with **Session expired — sign in again** and the same server. Sign-out keeps the server address. Confirming **Reset server** returns to the setup screen.
 
-result: [pending]
+result: [partial] Phone-code sign-in on 1.8.3 from the same device as Telegram passed on 2026-12-12 (signed prerelease 0.2.0.34-debug, commit 9c7b8c3): the session survived switching to Telegram to read the code and the Files screen reported the session active. Wrong-code rejection, two-step verification (if enabled), offline relaunch, revocation, Sign out, and Change server remain pending.
 
 ### 2. Teldrive 2.0.14+ Telegram, API key, and Bearer JWT
 
