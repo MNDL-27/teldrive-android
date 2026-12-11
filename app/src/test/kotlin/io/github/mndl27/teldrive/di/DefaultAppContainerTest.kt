@@ -2,19 +2,24 @@ package io.github.mndl27.teldrive.di
 
 import io.github.mndl27.teldrive.BuildConfig
 import io.github.mndl27.teldrive.core.network.NetworkConfig
+import io.github.mndl27.teldrive.core.network.NetworkConfig.originKey
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.DEFAULT_PROFILE_ID
+import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.core.storage.TestAeadProvider
 import io.github.mndl27.teldrive.data.remote.generated.api.FilesApi
 import io.github.mndl27.teldrive.data.remote.generated.api.SystemApi
 import io.github.mndl27.teldrive.data.remote.generated.model.FileKind
 import io.github.mndl27.teldrive.data.remote.generated.model.HealthStatus
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
@@ -71,6 +76,12 @@ class DefaultAppContainerTest {
             assertFalse(probe.followSslRedirects)
             assertEquals(10000, probe.callTimeoutMillis)
             assertEquals(0, storageReads)
+            val socket = container.webSocketOkHttpClient
+            assertEquals(0, socket.readTimeoutMillis)
+            assertEquals(25_000, socket.pingIntervalMillis)
+            assertFalse(socket.followRedirects)
+            assertFalse(socket.followSslRedirects)
+            assertEquals(CookieJar.NO_COOKIES, socket.cookieJar)
             val auth = container.authenticatedOkHttpClient
             assertFalse(auth.followRedirects)
             assertFalse(auth.followSslRedirects)
@@ -103,7 +114,134 @@ class DefaultAppContainerTest {
                 assertFalse(log.text().contains(value))
             }
             assertTrue(log.text().contains("/proxy/api/v1/files"))
+
+            session.saveProfile(
+                ServerProfile(
+                    baseUrl = server.url("/proxy").toString(),
+                    updatedAtEpochMs = 1,
+                    apiFamily = ServerApiFamily.Legacy183,
+                ),
+            )
+            val legacy =
+                Credential.LegacySessionCookie("legacy-secret", server.url("/").originKey())
+            val legacyGeneration = checkNotNull(session.requestSnapshot()).profileGeneration
+            assertTrue(session.saveCredential(DEFAULT_PROFILE_ID, legacyGeneration, legacy))
+            server.enqueue(MockResponse(body = "{}"))
+            server.enqueue(MockResponse(code = 204))
+            container.legacyAuthRepository.verifyActiveSession(
+                checkNotNull(session.requestSnapshot()),
+            )
+            assertEquals("access_token=legacy-secret", server.takeRequestWithin().headers["Cookie"])
+            assertEquals("access_token=legacy-secret", server.takeRequestWithin().headers["Cookie"])
+            assertTrue(log.text().contains("Cookie: ██"))
+            assertFalse(log.text().contains("legacy-secret"))
         }
+    }
+
+    @Test
+    fun production401RotatesTokensAndRejectsRefreshRedirects() = runBlocking {
+        MockWebServer().use { server ->
+            MockWebServer().use { destination ->
+                server.start()
+                destination.start()
+                val container = authContainer(server)
+                val files = container.createAuthenticatedApi<FilesApi>()
+                server.enqueue(MockResponse(code = 401))
+                server.enqueue(MockResponse(body = REFRESH_BODY))
+                server.enqueue(MockResponse(body = FILES_BODY))
+
+                assertTrue(files.listFiles().isSuccessful)
+                assertEquals(
+                    "Bearer old-token",
+                    server.takeRequestWithin().headers["Authorization"],
+                )
+                val refresh = server.takeRequestWithin()
+                assertEquals("/proxy/api/v1/auth/refresh", refresh.target)
+                assertEquals("""{"refreshToken":"old-refresh"}""", refresh.body?.utf8())
+                assertNull(refresh.headers["Authorization"])
+                assertEquals(
+                    "Bearer renewed-token",
+                    server.takeRequestWithin().headers["Authorization"],
+                )
+                assertEquals(
+                    "renewed-refresh",
+                    (container.sessionManager.requestSnapshot()?.credential as Credential.TokenPair)
+                        .refreshToken,
+                )
+
+                server.enqueue(MockResponse(code = 401))
+                server.enqueue(
+                    MockResponse(
+                        code = 302,
+                        headers = headersOf("Location", destination.url("/").toString()),
+                    ),
+                )
+                assertEquals(401, files.listFiles().code())
+                assertEquals("/proxy/api/v1/files", server.takeRequestWithin().target)
+                assertEquals("/proxy/api/v1/auth/refresh", server.takeRequestWithin().target)
+                assertEquals(0, destination.requestCount)
+                assertNull(container.sessionManager.requestSnapshot()?.credential)
+                assertEquals(
+                    server.url("/proxy").toString(),
+                    container.sessionManager.requestSnapshot()?.profile?.baseUrl,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun anInFlightRefreshCannotRestoreCredentialsAfterSignOut() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val container = authContainer(server)
+            val releaseRefresh = CountDownLatch(1)
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        if (request.target?.endsWith("/auth/refresh") == true) {
+                            check(releaseRefresh.await(5, TimeUnit.SECONDS))
+                            return MockResponse(body = REFRESH_BODY)
+                        }
+                        return MockResponse(code = 401)
+                    }
+                }
+            val request = async { container.createAuthenticatedApi<FilesApi>().listFiles() }
+            try {
+                val refresh =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        assertEquals("/proxy/api/v1/files", server.takeRequestWithin().target)
+                        server.takeRequestWithin()
+                    }
+                assertEquals("/proxy/api/v1/auth/refresh", refresh.target)
+                container.sessionManager.signOut()
+            } finally {
+                releaseRefresh.countDown()
+            }
+            assertEquals(401, request.await().code())
+            assertNull(container.sessionManager.requestSnapshot()?.credential)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    private suspend fun authContainer(server: MockWebServer): DefaultAppContainer {
+        val container =
+            DefaultAppContainer(
+                debug = false,
+                storageDirProvider = { temporary.root },
+                aeadProvider = TestAeadProvider(),
+            )
+        val session = container.sessionManager
+        session.saveProfile(
+            ServerProfile(baseUrl = server.url("/proxy").toString(), updatedAtEpochMs = 1),
+        )
+        assertTrue(
+            session.saveCredential(
+                DEFAULT_PROFILE_ID,
+                checkNotNull(session.requestSnapshot()).profileGeneration,
+                Credential.TokenPair("old-token", "old-refresh"),
+            ),
+        )
+        return container
     }
 
     @Test
@@ -331,6 +469,8 @@ class DefaultAppContainerTest {
         )
 
     private companion object {
+        const val REFRESH_BODY =
+            """{"accessToken":"renewed-token","refreshToken":"renewed-refresh","tokenType":"Bearer","expiresIn":3600}"""
         const val HEALTH_BODY = """{"status":"ok","version":"2.0.14"}"""
 
         const val FILES_BODY =

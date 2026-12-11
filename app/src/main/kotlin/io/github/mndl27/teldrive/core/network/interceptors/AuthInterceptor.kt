@@ -164,16 +164,22 @@ class AuthInterceptor(
                         profile.profileId,
                         snapshot.profileGeneration,
                         result.credential,
+                        expectedCredentialGeneration = snapshot.credentialGeneration,
                     )
                 if (!saved) {
                     null
                 } else {
                     val after = sessionManager.requestSnapshot()
-                    Retry(
-                        result.credential,
-                        after?.credentialGeneration ?: snapshot.credentialGeneration,
-                        after?.profileGeneration ?: snapshot.profileGeneration,
-                    )
+                    if (
+                        after?.credential == result.credential &&
+                            after.profileGeneration == snapshot.profileGeneration
+                    ) {
+                        Retry(
+                            result.credential,
+                            after.credentialGeneration,
+                            after.profileGeneration,
+                        )
+                    } else null
                 }
             }
             TokenRefreshResult.Rejected,

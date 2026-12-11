@@ -5,6 +5,8 @@ import io.github.mndl27.teldrive.core.network.NetworkConfig
 import io.github.mndl27.teldrive.core.session.SessionManager
 import io.github.mndl27.teldrive.core.storage.CredentialStore
 import io.github.mndl27.teldrive.core.storage.ProfileStore
+import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
+import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -43,6 +45,9 @@ interface AppContainer {
     val serverHealthRepository: ServerHealthRepository
     val authenticatedOkHttpClient: OkHttpClient
     val probeOkHttpClient: OkHttpClient
+    val webSocketOkHttpClient: OkHttpClient
+    val modernAuthRepository: ModernAuthRepository
+    val legacyAuthRepository: LegacyAuthRepository
 
     fun createProbeRetrofit(baseUrl: String): Retrofit
 

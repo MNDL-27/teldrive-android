@@ -84,13 +84,17 @@ class SessionManager(
         profileId: String,
         expectedProfileGeneration: Long,
         credential: Credential,
+        expectedCredentialGeneration: Long? = null,
     ): Boolean =
         withContext(dispatchers.io) {
             sessionMutex.withLock {
                 val current = profileStore.readSnapshot()
                 if (
                     current.profile?.profileId != profileId ||
-                        current.generation != expectedProfileGeneration
+                        current.generation != expectedProfileGeneration ||
+                        (expectedCredentialGeneration != null &&
+                            credentialStore.readSnapshot().generation !=
+                                expectedCredentialGeneration)
                 ) {
                     return@withLock false
                 }
@@ -105,9 +109,13 @@ class SessionManager(
         }
 
     /** Clears the stored credential but keeps the server profile, so the gate asks for sign-in. */
-    suspend fun signOut(profileId: String = DEFAULT_PROFILE_ID) =
+    suspend fun signOut(
+        profileId: String = DEFAULT_PROFILE_ID,
+        expectedProfileGeneration: Long? = null,
+    ) =
         withContext(dispatchers.io) {
             sessionMutex.withLock {
+                if (!matchesProfile(profileId, expectedProfileGeneration)) return@withLock
                 try {
                     credentialStore.clear(profileId)
                     consumeSessionExpiredNotice()
@@ -118,9 +126,13 @@ class SessionManager(
         }
 
     /** Clears both the credential and the server profile, returning the app to server setup. */
-    suspend fun resetServer(profileId: String = DEFAULT_PROFILE_ID) =
+    suspend fun resetServer(
+        profileId: String = DEFAULT_PROFILE_ID,
+        expectedProfileGeneration: Long? = null,
+    ) =
         withContext(dispatchers.io) {
             sessionMutex.withLock {
+                if (!matchesProfile(profileId, expectedProfileGeneration)) return@withLock
                 try {
                     credentialStore.clear(profileId)
                     profileStore.clear(profileId)
@@ -157,6 +169,12 @@ class SessionManager(
 
     fun consumeSessionExpiredNotice() {
         projection.update { it.copy(notice = false) }
+    }
+
+    private suspend fun matchesProfile(profileId: String, expectedGeneration: Long?): Boolean {
+        if (expectedGeneration == null) return true
+        val current = profileStore.readSnapshot()
+        return current.profile?.profileId == profileId && current.generation == expectedGeneration
     }
 
     private suspend fun refresh(expired: Boolean = false) {

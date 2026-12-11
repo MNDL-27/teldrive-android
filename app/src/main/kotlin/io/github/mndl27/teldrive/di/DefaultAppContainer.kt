@@ -12,6 +12,8 @@ import io.github.mndl27.teldrive.core.storage.AeadProvider
 import io.github.mndl27.teldrive.core.storage.AndroidTinkAeadProvider
 import io.github.mndl27.teldrive.core.storage.CredentialStore
 import io.github.mndl27.teldrive.core.storage.ProfileStore
+import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
+import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -85,6 +87,24 @@ internal constructor(
         ServerHealthRepository(::createProbeRetrofit, dispatchers)
     }
 
+    override val modernAuthRepository: ModernAuthRepository by lazy {
+        ModernAuthRepository(
+            ::createAuthenticatedRetrofit,
+            ::createRefreshRetrofit,
+            json,
+            dispatchers,
+        )
+    }
+
+    override val legacyAuthRepository: LegacyAuthRepository by lazy {
+        LegacyAuthRepository(
+            webSocketOkHttpClient,
+            ::createAuthenticatedRetrofit,
+            json,
+            dispatchers,
+        )
+    }
+
     override val baseOkHttpClient: OkHttpClient by lazy {
         baseClientBuilder().followRedirects(true).followSslRedirects(true).withLogging().build()
     }
@@ -94,9 +114,22 @@ internal constructor(
             .followRedirects(false)
             .followSslRedirects(false)
             .addInterceptor(DynamicBaseUrlInterceptor(sessionManager))
-            .addInterceptor(AuthInterceptor(sessionManager))
+            .addInterceptor(AuthInterceptor(sessionManager, modernAuthRepository))
             .withLogging()
             .build()
+    }
+
+    override val webSocketOkHttpClient: OkHttpClient by lazy {
+        authenticatedOkHttpClient
+            .newBuilder()
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .pingInterval(25, TimeUnit.SECONDS)
+            .build()
+    }
+
+    // Refresh runs while an authenticated call is waiting on its interceptor.
+    private val refreshOkHttpClient: OkHttpClient by lazy {
+        baseClientBuilder().followRedirects(false).followSslRedirects(false).withLogging().build()
     }
 
     override val probeOkHttpClient: OkHttpClient by lazy {
@@ -146,6 +179,9 @@ internal constructor(
 
     override fun createProbeRetrofit(baseUrl: String): Retrofit =
         createRetrofit(baseUrl, probeOkHttpClient)
+
+    private fun createRefreshRetrofit(baseUrl: String): Retrofit =
+        createRetrofit(baseUrl, refreshOkHttpClient)
 
     private val authenticatedRetrofit by lazy {
         createRetrofit(NetworkConfig.AUTHENTICATED_BASE_URL, authenticatedOkHttpClient)

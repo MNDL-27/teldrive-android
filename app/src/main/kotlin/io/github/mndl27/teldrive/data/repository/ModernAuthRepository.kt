@@ -4,6 +4,7 @@ import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.HostClassifier
 import io.github.mndl27.teldrive.core.network.TokenRefreshGateway
 import io.github.mndl27.teldrive.core.network.TokenRefreshResult
+import io.github.mndl27.teldrive.core.network.interceptors.CleartextConsentRequiredException
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.AuthQrEvent
@@ -11,6 +12,7 @@ import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.model.PersonalCredentialType
 import io.github.mndl27.teldrive.data.model.VerifiedSessionUser
 import io.github.mndl27.teldrive.data.remote.ModernAuthManualApi
+import io.github.mndl27.teldrive.data.remote.forProfile
 import io.github.mndl27.teldrive.data.remote.generated.api.AccountApi
 import io.github.mndl27.teldrive.data.remote.generated.api.AuthenticationApi
 import io.github.mndl27.teldrive.data.remote.generated.model.ErrorEnvelope
@@ -75,17 +77,14 @@ class ModernAuthRepository(
     private val idempotencyKeyProvider: () -> String = { UUID.randomUUID().toString() },
 ) : TokenRefreshGateway {
     private val authenticatedRetrofit = lazy(createAuthenticatedRetrofit)
-    private val authenticationApi by lazy {
-        authenticatedRetrofit.value.create(AuthenticationApi::class.java)
-    }
-    private val accountApi by lazy { authenticatedRetrofit.value.create(AccountApi::class.java) }
-    private val manualApi by lazy {
-        authenticatedRetrofit.value.create(ModernAuthManualApi::class.java)
-    }
+
+    private inline fun <reified T> api(profileGeneration: Long?): T =
+        authenticatedRetrofit.value.forProfile(profileGeneration).create(T::class.java)
 
     suspend fun verifyPersonalCredential(
         type: PersonalCredentialType,
         rawSecret: String,
+        profileGeneration: Long? = null,
     ): AuthResult<Credential> {
         val secret = rawSecret.trim()
         if (secret.isEmpty()) return AuthResult.Failure(AuthFailure.BlankInput)
@@ -93,6 +92,7 @@ class ModernAuthRepository(
             return AuthResult.Failure(AuthFailure.InvalidCredential)
 
         return authenticatedCall({ AuthResult.Failure(it) }) {
+            val manualApi = api<ModernAuthManualApi>(profileGeneration)
             when (type) {
                 PersonalCredentialType.ApiKey ->
                     manualApi.verifyApiKey(secret).verifiedUser { Credential.ApiKey(secret) }
@@ -145,27 +145,34 @@ class ModernAuthRepository(
             }
         }
 
-    suspend fun verifyActiveSession(): AuthResult<VerifiedSessionUser> =
+    suspend fun verifyActiveSession(
+        profileGeneration: Long? = null,
+    ): AuthResult<VerifiedSessionUser> =
         authenticatedCall({ AuthResult.Failure(it) }) {
-            accountApi.getCurrentUser().verifiedUser {
+            api<AccountApi>(profileGeneration).getCurrentUser().verifiedUser {
                 VerifiedSessionUser(it.displayName, it.username)
             }
         }
 
-    suspend fun bestEffortLogout(credential: Credential) {
+    suspend fun bestEffortLogout(credential: Credential, profileGeneration: Long? = null) {
         if (
             credential !is Credential.TokenPair || !credential.accessToken.isCredentialHeaderValue()
         ) {
             return
         }
         authenticatedCall<Unit>({}) {
-            manualApi.logoutWithBearer("Bearer ${credential.accessToken}").errorBody()?.close()
+            api<ModernAuthManualApi>(profileGeneration)
+                .logoutWithBearer("Bearer ${credential.accessToken}")
+                .errorBody()
+                ?.close()
         }
     }
 
-    suspend fun startQrSession(): AuthResult<ModernQrSessionStart> =
+    suspend fun startQrSession(profileGeneration: Long? = null): AuthResult<ModernQrSessionStart> =
         authenticatedCall({ AuthResult.Failure(it) }) {
-            val response = authenticationApi.telegramQRLoginStart(idempotencyKeyProvider())
+            val response =
+                api<AuthenticationApi>(profileGeneration)
+                    .telegramQRLoginStart(idempotencyKeyProvider())
             response.errorBody()?.close()
             val status = response.code()
             val session = response.body()
@@ -189,7 +196,10 @@ class ModernAuthRepository(
 
     suspend fun pollQrStep(flowId: String): ModernQrPollStep = requestQrPoll(flowId).step
 
-    fun observeQrAuth(start: ModernQrSessionStart): Flow<AuthQrEvent> = flow {
+    fun observeQrAuth(
+        start: ModernQrSessionStart,
+        profileGeneration: Long? = null,
+    ): Flow<AuthQrEvent> = flow {
         var expiry = start.expiresAtEpochMs
         if (expiry.hasExpired()) return@flow emit(QR_EXPIRED_EVENT)
         if (start.stateRequiresPassword)
@@ -205,7 +215,7 @@ class ModernAuthRepository(
         while (true) {
             val delayMs = expiry?.let { minOf(nextDelayMs, it - clockMillis()) } ?: nextDelayMs
             delay(delayMs)
-            val (step, retryAfterMs) = requestQrPoll(start.flowId, expiry)
+            val (step, retryAfterMs) = requestQrPoll(start.flowId, expiry, profileGeneration)
             if (retryAfterMs != null && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
                 rateLimitRetries++
                 nextDelayMs = retryAfterMs
@@ -235,15 +245,17 @@ class ModernAuthRepository(
     suspend fun verifyTwoFactorPassword(
         flowId: String,
         password: String,
+        profileGeneration: Long? = null,
     ): AuthResult<Credential.TokenPair> {
         // Whitespace can be part of a Telegram password.
         if (password.isBlank()) return AuthResult.Failure(AuthFailure.BlankInput)
         return authenticatedCall({ AuthResult.Failure(it) }) {
             val response =
-                authenticationApi.telegramLoginVerifyPassword(
-                    idempotencyKeyProvider(),
-                    TelegramPasswordVerifyRequest(flowId, password),
-                )
+                api<AuthenticationApi>(profileGeneration)
+                    .telegramLoginVerifyPassword(
+                        idempotencyKeyProvider(),
+                        TelegramPasswordVerifyRequest(flowId, password),
+                    )
             val status = response.code()
             val errorCode =
                 response.errorBody()?.use { body ->
@@ -277,17 +289,20 @@ class ModernAuthRepository(
     private suspend fun requestQrPoll(
         flowId: String,
         expiresAtEpochMs: Long? = null,
+        profileGeneration: Long? = null,
     ): QrPollResponse =
         authenticatedCall({ QrPollResponse(ModernQrPollStep.Failed(it)) }) {
+            val manualApi = api<ModernAuthManualApi>(profileGeneration)
             if (expiresAtEpochMs == null) {
-                readQrPoll(flowId)
+                readQrPoll(manualApi, flowId)
             } else {
-                withTimeoutOrNull(expiresAtEpochMs - clockMillis()) { readQrPoll(flowId) }
-                    ?: QrPollResponse(ModernQrPollStep.Expired)
+                withTimeoutOrNull(expiresAtEpochMs - clockMillis()) {
+                    readQrPoll(manualApi, flowId)
+                } ?: QrPollResponse(ModernQrPollStep.Expired)
             }
         }
 
-    private suspend fun readQrPoll(flowId: String): QrPollResponse {
+    private suspend fun readQrPoll(manualApi: ModernAuthManualApi, flowId: String): QrPollResponse {
         val response =
             manualApi.telegramQrPollRaw(
                 idempotencyKeyProvider(),
@@ -342,6 +357,8 @@ class ModernAuthRepository(
                     tlsFailure()
                 } catch (_: CertPathValidatorException) {
                     tlsFailure()
+                } catch (_: CleartextConsentRequiredException) {
+                    AuthFailure.CleartextConsentRequired
                 } catch (_: IOException) {
                     AuthFailure.NetworkError
                 }
