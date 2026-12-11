@@ -106,6 +106,13 @@ class ModernFileRepositoryTest {
                 checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             }
             assertEquals(4, server.requestCount)
+
+            server.enqueue(MockResponse(body = "not json"))
+            assertEquals(
+                AuthResult.Failure(AuthFailure.UnexpectedResponse),
+                repository.listFolder(null, null, generation),
+            )
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         }
     }
 

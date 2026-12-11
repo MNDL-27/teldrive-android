@@ -172,7 +172,9 @@ internal fun FilesScreen(
                     uiState.loadFailure != null && uiState.entries.isEmpty() -> {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SessionNotice(
-                                stringResource(R.string.files_load_failed),
+                                stringResource(
+                                    loadFailureMessageRes(uiState.loadFailure!!),
+                                ),
                                 isError = true,
                             )
                             Button(
@@ -412,7 +414,7 @@ private fun EntryList(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            stringResource(R.string.files_load_failed),
+                            stringResource(loadFailureMessageRes(uiState.loadMoreFailure!!)),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
@@ -644,6 +646,17 @@ private fun FileActionSheet(
         }
     }
 }
+
+private fun loadFailureMessageRes(failure: AuthFailure): Int =
+    when (failure) {
+        AuthFailure.InvalidCredential -> R.string.files_load_failed_session
+        AuthFailure.BlockedRedirect -> R.string.files_load_failed_redirect
+        is AuthFailure.TlsCertificateError -> R.string.files_load_failed_tls
+        AuthFailure.CleartextConsentRequired -> R.string.files_load_failed_cleartext
+        AuthFailure.ConnectionLost -> R.string.files_load_failed_connection
+        AuthFailure.UnexpectedResponse -> R.string.files_load_failed_unexpected
+        else -> R.string.files_load_failed
+    }
 
 @Composable
 private fun entrySubtitle(entry: DriveEntry): String? {

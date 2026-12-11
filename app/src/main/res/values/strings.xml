@@ -143,6 +143,12 @@
     <string name="files_loading">Loading files…</string>
     <string name="files_empty_folder">This folder is empty</string>
     <string name="files_load_failed">Couldn’t load this folder. Check your connection and try again.</string>
+    <string name="files_load_failed_session">Your session was rejected by the server. Verify your session or sign in again.</string>
+    <string name="files_load_failed_redirect">The server tried to redirect this request, which was blocked for security.</string>
+    <string name="files_load_failed_tls">The server certificate couldn’t be verified.</string>
+    <string name="files_load_failed_cleartext">This server uses HTTP. Confirm the HTTP address in server setup to continue.</string>
+    <string name="files_load_failed_connection">Connection lost while loading this folder. Check your connection and try again.</string>
+    <string name="files_load_failed_unexpected">The server returned an unexpected response for this folder.</string>
     <string name="files_retry">Retry</string>
     <string name="files_download">Download</string>
     <string name="files_downloading_percent">Downloading… %1$d%%</string>

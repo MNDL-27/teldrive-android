@@ -107,7 +107,7 @@ class ModernFileRepository(
                 try {
                     return@withContext call()
                 } catch (_: SerializationException) {
-                    AuthFailure.NetworkError
+                    AuthFailure.UnexpectedResponse
                 } catch (_: SSLException) {
                     tlsFailure()
                 } catch (_: CertPathValidatorException) {

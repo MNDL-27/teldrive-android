@@ -112,6 +112,13 @@ class LegacyFileRepositoryTest {
                 )
                 checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             }
+
+            server.enqueue(MockResponse(body = "not json"))
+            assertEquals(
+                AuthResult.Failure(AuthFailure.UnexpectedResponse),
+                repository.listFolder(null, null, generation),
+            )
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         }
     }
 

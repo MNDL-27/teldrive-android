@@ -46,6 +46,9 @@ sealed interface AuthFailure {
     data object NetworkError : AuthFailure
 
     data object StorageError : AuthFailure
+
+    /** The server answered successfully but with a body the client could not decode. */
+    data object UnexpectedResponse : AuthFailure
 }
 
 /** Result of a one-shot auth call such as `Verify session` or a credential paste. */
