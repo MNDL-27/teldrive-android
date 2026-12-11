@@ -93,6 +93,7 @@ internal fun FilesScreen(
 
     var actionTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var transientNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    val noAppMessage = stringResource(R.string.files_no_app_to_open)
 
     LaunchedEffect(Unit) { model.start() }
     val permissionLauncher =
