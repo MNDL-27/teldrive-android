@@ -18,9 +18,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -117,12 +118,11 @@ class StreamDownloaderTest {
                 { writer },
                 container.dispatchers,
             )
-        val job = async { downloader.download(entry, null) {} }
-        withTimeout(5_000) {
-            while (!entered.await(50, TimeUnit.MILLISECONDS)) {
-                // wait until the blocking write is entered
-            }
-        }
+        // Default dispatcher is required: runBlocking's event-loop thread must stay
+        // free to observe completion, and the blocking latch waits run off-thread.
+        val job = async(Dispatchers.Default) { downloader.download(entry, null) {} }
+        val enteredWrite = withContext(Dispatchers.Default) { entered.await(5, TimeUnit.SECONDS) }
+        assertTrue(enteredWrite)
         job.cancel()
         release.countDown()
         try {
