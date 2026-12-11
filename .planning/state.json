@@ -4,9 +4,9 @@
   "milestone": "v0.2.0 — MVP-0 Vertical Slice",
   "phases": [],
   "next": {
-    "command": "/gsd-plan-phase 4",
-    "label": "Plan Phase 4: Folder Browsing, Downloads & E2E",
-    "reason": "Phase 3 is closed by maintainer decision: implementation and automated verification passed, same-device phone-code sign-in passed on device against Teldrive 1.8.3, and the remaining device checks were deferred to GitHub issues rather than run exhaustively."
+    "command": "/gsd-execute-phase 4",
+    "label": "Execute Phase 4: Folder Browsing, Downloads & E2E",
+    "reason": "Phase 4 is planned in 4 waves (04-01 repositories, 04-02 downloader, 04-03 UI, 04-04 E2E/UAT) grounded in the modern OpenAPI and upstream 1.8.3 sources; minSdk stays 26 with an API 26-28 download fallback."
   },
-  "updated_at": "2026-12-11T19:49:57Z"
+  "updated_at": "2026-12-11T20:01:32Z"
 }

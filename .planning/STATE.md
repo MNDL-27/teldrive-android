@@ -5,11 +5,11 @@ milestone_name: MVP-0 Vertical Slice
 current_phase: "04"
 current_phase_name: Folder Browsing, Downloads & E2E
 status: planning
-stopped_at: Phase 3 closed by maintainer decision; remaining device UAT deferred to GitHub issues
-last_updated: "2026-12-11T19:49:57Z"
+stopped_at: Phase 4 planned (04-CONTEXT/RESEARCH/UI-SPEC/VALIDATION + 04-01..04-04 PLANs); ready to execute
+last_updated: "2026-12-11T20:01:32Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 3 closed. Same-device phone-code sign-in passed on device against Teldrive 1.8.3 (0.2.0.34-debug); remaining device checks deferred.
-state_head: b49c211879b5de1ade29c27135f164f5cdfbb233
+last_activity_desc: Phase 4 planned: dual-family repositories, StreamDownloader with MediaStore + API 26–28 fallback, FilesScreen, and E2E/UAT close-out.
+state_head: 0e9f5953cfadb96c0a265dfdc6f43b2ca1841416
 progress:
   total_phases: 5
   completed_phases: 0
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** Phase 4 — Plan folder browsing, downloads & E2E
+**Current focus:** Phase 4 — Execute folder browsing, downloads & E2E (plans ready)
 
 ## Current Position
 
@@ -34,7 +34,7 @@ Plan: 0 of 4
 Total Plans in Phase: 4 (TBD in ROADMAP)
 Status: Planning
 Last activity: 2026-12-12 — Phase 3 closed by maintainer decision
-Last Activity Description: Phase 3 implementation and automated verification complete; same-device phone-code sign-in passed on device against Teldrive 1.8.3. Remaining device UAT deferred to GitHub issues.
+Last Activity Description: Phase 4 planned over 4 waves (repositories → downloader → UI → E2E/UAT); ready for /gsd-execute-phase 4.
 
 Progress: [----------] 0/4 Phase 4 plans executed
 
@@ -132,6 +132,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-11T19:49:57Z
-Stopped at: Phase 3 closed by maintainer decision; next: plan Phase 4
-Resume file: .planning/ROADMAP.md (Phase 4)
+Last session: 2026-12-11T20:01:32Z
+Stopped at: Phase 4 planned; next: /gsd-execute-phase 4
+Resume file: .planning/phases/04-folder-browsing-downloads-e2e/04-01-PLAN.md
