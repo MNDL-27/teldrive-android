@@ -45,7 +45,7 @@ class StreamDownloaderTest {
             id = "file-1",
             name = "hello.txt",
             kind = DriveEntryKind.File,
-            sizeBytes = 15,
+            sizeBytes = 14,
             mimeType = "text/plain",
         )
 
