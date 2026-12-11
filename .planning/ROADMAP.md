@@ -116,13 +116,15 @@ Plans:
   3. Kill and relaunch keeps the session; revoking the session routes back to Login; sign out clears credentials while change-server resets the profile.
   4. Downloads work on API 26–28 via the documented fallback, or `minSdk` is explicitly raised.
   5. A Teldrive 1.8.3 device test confirms QR sign-in, root and nested browsing, loading multiple pages, and an authenticated download through the same app UI.
-**Plans**: 4 plans
+**Plans**: 4/4 plans executed
+
+**Verification:** Automated CI passed with 123 JVM tests (run 48876749652 at `3e434b9`, re-verified on `main`). Signed prerelease `0.2.0.65-debug` published; device UAT (`04-UAT.md`) pending.
 
 Plans:
-- [ ] 04-01-PLAN.md — Domain models, Modern cursor-paginated FileRepository, Legacy page-paginated repository (incl. the legacy mapping work), and DI wiring
-- [ ] 04-02-PLAN.md — StreamDownloader engine plus MediaStore (API 29+) / legacy Downloads (API 26–28) writers and FileProvider
-- [ ] 04-03-PLAN.md — FilesScreen/FilesViewModel with drill-down, pagination, refresh, download, and retained session controls
-- [ ] 04-04-PLAN.md — Full verification gate, device E2E checklist (04-UAT.md), and phase-close bookkeeping
+- [x] 04-01-PLAN.md — Domain models, Modern cursor-paginated FileRepository, Legacy page-paginated repository (incl. the legacy mapping work), and DI wiring
+- [x] 04-02-PLAN.md — StreamDownloader engine plus MediaStore (API 29+) / legacy Downloads (API 26–28) writers and FileProvider
+- [x] 04-03-PLAN.md — FilesScreen/FilesViewModel with drill-down, pagination, refresh, download, and retained session controls
+- [x] 04-04-PLAN.md — Full verification gate, device E2E checklist (04-UAT.md), and phase-close bookkeeping
 
 ## Future Milestones (Post-MVP-0)
 

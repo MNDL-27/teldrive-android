@@ -4,9 +4,9 @@
   "milestone": "v0.2.0 — MVP-0 Vertical Slice",
   "phases": [],
   "next": {
-    "command": "/gsd-execute-phase 4",
-    "label": "Execute Phase 4: Folder Browsing, Downloads & E2E",
-    "reason": "Phase 4 is planned in 4 waves (04-01 repositories, 04-02 downloader, 04-03 UI, 04-04 E2E/UAT) grounded in the modern OpenAPI and upstream 1.8.3 sources; minSdk stays 26 with an API 26-28 download fallback."
+    "command": "/gsd-verify-work 4",
+    "label": "Run Phase 4 device UAT",
+    "reason": "Phase 4 implementation is complete and automated-verified (123 JVM tests, lint clean) with signed prerelease 0.2.0.65-debug published. Device checks (Modern + Legacy browse/download E2E, API 26-28 fallback, layout/lifecycle) remain in 04-UAT.md."
   },
   "updated_at": "2026-12-11T20:01:32Z"
 }

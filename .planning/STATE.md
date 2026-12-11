@@ -4,12 +4,12 @@ milestone: v0.2.0
 milestone_name: MVP-0 Vertical Slice
 current_phase: "04"
 current_phase_name: Folder Browsing, Downloads & E2E
-status: planning
-stopped_at: Phase 4 planned (04-CONTEXT/RESEARCH/UI-SPEC/VALIDATION + 04-01..04-04 PLANs); ready to execute
+status: verifying
+stopped_at: Phase 4 implemented and automated-verified; signed prerelease 0.2.0.65-debug published, device UAT pending
 last_updated: "2026-12-11T20:01:32Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 4 planned and researched: dual-family repositories, StreamDownloader with MediaStore + API 26–28 fallback, FilesScreen, and E2E/UAT close-out.
-state_head: 0e9f5953cfadb96c0a265dfdc6f43b2ca1841416
+last_activity_desc: Phase 4 executed (123 JVM tests green, lint 0 errors). Signed prerelease 0.2.0.65-debug published; 04-UAT device checks pending.
+state_head: 51b2bba61c08736958ae107dd601fdaa83bbe725
 progress:
   total_phases: 5
   completed_phases: 0
@@ -25,18 +25,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** Phase 4 — Execute folder browsing, downloads & E2E (plans ready)
+**Current focus:** Phase 4 — Verify folder browsing/downloads on device (0.2.0.65-debug)
 
 ## Current Position
 
 Phase: 04 (Folder Browsing, Downloads & E2E)
 Plan: 0 of 4
 Total Plans in Phase: 4 (TBD in ROADMAP)
-Status: Planning
-Last activity: 2026-12-12 — Phase 3 closed by maintainer decision
-Last Activity Description: Phase 4 planned over 4 waves (repositories → downloader → UI → E2E/UAT); ready for /gsd-execute-phase 4.
+Status: Verifying
+Last activity: 2026-12-12 — Phase 4 executed and automated-verified
+Last Activity Description: All 4 Phase 4 plans executed; 123 JVM tests green and signed prerelease 0.2.0.65-debug published. Device UAT (04-UAT.md) pending.
 
-Progress: [----------] 0/4 Phase 4 plans executed
+Progress: [██████████] 4/4 Phase 4 plans executed
 
 ## Performance Metrics
 
@@ -133,5 +133,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-11T20:01:32Z
-Stopped at: Phase 4 planned; next: /gsd-execute-phase 4
-Resume file: .planning/phases/04-folder-browsing-downloads-e2e/04-01-PLAN.md
+Stopped at: Phase 4 implemented; next: /gsd-verify-work 4 (device UAT on 0.2.0.65-debug)
+Resume file: .planning/phases/04-folder-browsing-downloads-e2e/04-UAT.md
