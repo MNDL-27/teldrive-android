@@ -200,6 +200,17 @@ private fun QrReady(
     onLinkCopied: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val type = MaterialTheme.typography
+    // Same-device sign-in first: it is the common case and must stay above the QR code,
+    // which alone needs a second device to scan it.
+    Text(stringResource(R.string.login_telegram_same_device), style = type.labelLarge)
+    Text(stringResource(R.string.login_telegram_same_device_help), style = type.bodyMedium)
+    SignInButton(
+        stringResource(R.string.login_telegram_open),
+        { if (!launchTelegram(context, qr.qrUrl)) onMissingClient() },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(stringResource(R.string.login_telegram_scan_or), style = type.labelLarge)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TelegramQrCode(qr.matrix) }
     val status =
         if (qr.isScanning) R.string.login_telegram_scanning else R.string.login_telegram_waiting
@@ -207,12 +218,27 @@ private fun QrReady(
     Text(
         stringResource(R.string.login_telegram_scan_tip),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
+        style = type.bodySmall,
     )
-    QrActions(onCancel) {
-        SignInButton(
-            stringResource(R.string.login_telegram_open),
-            { if (!launchTelegram(context, qr.qrUrl)) onMissingClient() },
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(
+            onClick = { if (copyLoginLink(context, qr.qrUrl)) onLinkCopied(qr.qrUrl) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) {
+            Text(stringResource(R.string.login_copy_link))
+        }
+        TextButton(onCancel, Modifier.defaultMinSize(minHeight = 48.dp)) {
+            Text(stringResource(R.string.login_cancel))
+        }
+    }
+    if (qr.linkCopied) {
+        Text(
+            stringResource(R.string.login_link_copied),
+            Modifier.announceChanges(),
+            style = type.bodySmall,
         )
     }
     if (qr.missingTelegramClient) {
@@ -228,25 +254,12 @@ private fun QrReady(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     stringResource(R.string.login_telegram_missing),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = type.labelLarge,
                 )
                 Text(
                     stringResource(R.string.login_telegram_missing_help),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = type.bodyMedium,
                 )
-                OutlinedButton(
-                    onClick = { if (copyLoginLink(context, qr.qrUrl)) onLinkCopied(qr.qrUrl) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.login_copy_link))
-                }
-                if (qr.linkCopied) {
-                    Text(
-                        stringResource(R.string.login_link_copied),
-                        Modifier.announceChanges(),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
             }
         }
     }
@@ -460,10 +473,11 @@ private fun SignInButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     busyLabel: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     Button(
         onClick,
-        Modifier.defaultMinSize(minHeight = 48.dp),
+        modifier.defaultMinSize(minHeight = 48.dp),
         enabled = enabled && busyLabel == null,
     ) {
         if (busyLabel == null) Text(title) else InlineProgress(busyLabel)
@@ -519,17 +533,33 @@ private fun personalError(failure: AuthFailure, apiKey: Boolean): Int =
         else -> R.string.login_error_network
     }
 
+private val telegramPackages =
+    listOf(
+        "org.telegram.messenger",
+        "org.telegram.messenger.web",
+        "org.thunderdog.challegram",
+    )
+
 private fun launchTelegram(context: Context, url: String): Boolean {
     if (!isTelegramLoginUrl(url)) return false
-    return try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri().normalizeScheme()))
+    val uri = url.toUri().normalizeScheme()
+    if (startTelegramActivity(context, Intent(Intent.ACTION_VIEW, uri))) return true
+    // Fall back to the known Telegram apps explicitly, in case another app claims the
+    // tg:// scheme or the implicit resolver cannot be used.
+    return telegramPackages.any { pkg ->
+        startTelegramActivity(context, Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
+    }
+}
+
+private fun startTelegramActivity(context: Context, intent: Intent): Boolean =
+    try {
+        context.startActivity(intent)
         true
     } catch (_: ActivityNotFoundException) {
         false
     } catch (_: SecurityException) {
         false
     }
-}
 
 private fun copyLoginLink(context: Context, url: String): Boolean {
     if (!isTelegramLoginUrl(url)) return false

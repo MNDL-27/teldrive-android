@@ -21,7 +21,7 @@ awaiting: signed prerelease and device feedback
 
 ### 1. Teldrive 1.8.3 Telegram sign-in and re-authentication
 
-Open the saved 1.8.3 profile. Tap **Sign in with Telegram**, then **Open in Telegram**. Confirm the sign-in and return to Teldrive. If the account uses Two-Step Verification, enter the Telegram cloud password. Force-stop and reopen Teldrive offline, then reconnect and tap **Verify session**. Revoke the session on the server and tap **Verify session** again. Sign in again and try both **Sign out** and **Change server**.
+Open the saved 1.8.3 profile. Tap **Sign in with Telegram**. Without scrolling, the **Telegram on this device?** section and **Open in Telegram** button appear above the QR code — tap **Open in Telegram**. Confirm the sign-in and return to Teldrive. If the account uses Two-Step Verification, enter the Telegram cloud password. Force-stop and reopen Teldrive offline, then reconnect and tap **Verify session**. Revoke the session on the server and tap **Verify session** again. Sign in again and try both **Sign out** and **Change server**.
 
 expected: The legacy screen offers Telegram sign-in. Approval opens Files, an offline relaunch restores Files, and verification confirms the active session. Revocation returns to sign-in with **Session expired — sign in again** and the same server. Sign-out keeps the server address. Confirming **Reset server** returns to the setup screen.
 
@@ -37,7 +37,7 @@ result: [pending]
 
 ### 3. Telegram link fallback
 
-Use a device or Android profile without Telegram. Start QR sign-in and tap **Open in Telegram**. Tap **Copy login link**.
+Use a device or Android profile without Telegram. Start QR sign-in and tap **Open in Telegram**. Tap **Copy login link** (always shown under the QR code).
 
 expected: The QR stays visible and the screen shows the missing-app notice and **Login link copied**. Android 13+ masks the sensitive clipboard preview.
 
