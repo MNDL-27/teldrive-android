@@ -1,5 +1,5 @@
 ---
-status: testing
+status: partial
 phase: 03-authentication-flow
 source: [03-VERIFICATION.md]
 ---
@@ -15,7 +15,7 @@ name: Teldrive 1.8.3 Telegram sign-in and re-authentication
 expected: |
   Phone-code sign-in sends a code into Telegram on this device, survives switching to Telegram to read it, and opens Files after the code (and cloud password, if asked) is entered.
   A revoked session returns to sign-in with the saved server address and an expiry notice.
-awaiting: remainder of test 1 (offline relaunch, revocation, sign out / change server)
+awaiting: none — phase closed by maintainer decision on 2026-12-12; the remainder of test 1 and tests 2–4 are deferred and will be tracked as GitHub issues if encountered in the wild
 
 ## Tests
 
@@ -33,7 +33,7 @@ Connect to a modern server. On the **Phone code** tab, request a code for your n
 
 expected: All sign-in tabs work. A rejected code or credential leaves its form editable. Valid sign-ins open Files and persist across process death. A successful refresh keeps the session active. A failed refresh returns to sign-in with the saved profile.
 
-result: [pending]
+result: [deferred] No Teldrive 2.0.14+ server was available for this check. Deferred by maintainer decision when closing Phase 3 on 2026-12-12; report any modern-server sign-in problem as a GitHub issue.
 
 ### 3. Telegram link fallback
 
@@ -41,7 +41,7 @@ Use a device or Android profile without Telegram. Start QR sign-in and tap **Ope
 
 expected: The QR stays visible and the screen shows the missing-app notice and **Login link copied**. Android 13+ masks the sensitive clipboard preview. On a device with Telegram, **Open Telegram QR scanner** opens Telegram's own QR-login scanner (it cannot approve from a link on the same device; use phone code there).
 
-result: [pending]
+result: [deferred] Not exercised on a Telegram-less device or profile. Deferred by maintainer decision when closing Phase 3 on 2026-12-12; report problems as a GitHub issue.
 
 ### 4. Layout and lifecycle
 
@@ -49,13 +49,17 @@ Check the QR in light and dark themes. Rotate during QR approval, while editing 
 
 expected: The QR remains scannable. Rotation retains the active step, entered values, and expiry notice. The form and actions remain reachable with the keyboard open and text enlarged.
 
-result: [pending]
+result: [deferred] Rotation, keyboard, and 200% font-scale checks were not exercised as a formal pass. Deferred by maintainer decision when closing Phase 3 on 2026-12-12; report problems as a GitHub issue.
 
 ## Summary
 
 total: 4
 passed: 0
+partial: 1
+deferred: 3
 issues: 0
-pending: 4
+pending: 0
 skipped: 0
 blocked: 0
+
+Phase 3 was closed by maintainer decision on 2026-12-12 (open-source project: remaining device-only checks are deferred, not passed — file a GitHub issue if any of them misbehave in the wild). Test 1's core path — same-device phone-code sign-in on Teldrive 1.8.3 surviving a switch to Telegram — passed on device; its offline-relaunch, revocation, sign-out, and change-server remainder is deferred with tests 2–4.

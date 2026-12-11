@@ -99,10 +99,10 @@ Explicitly excluded from the project.
 | SETUP-02 | Phase 2 | Pending |
 | ARCH-02 | Phase 2 | Pending |
 | LEGACY-01 | Phase 02.1 | Pending |
-| AUTH-01 | Phase 3 | Implemented, device UAT pending |
-| AUTH-02 | Phase 3 | Implemented, device UAT pending |
-| AUTH-03 | Phase 3 | Implemented, device UAT pending |
-| LEGACY-02 | Phase 3 | Implemented, device UAT pending |
+| AUTH-01 | Phase 3 | Implemented; modern-server device UAT deferred at phase close (2026-12-12), track via GitHub issues |
+| AUTH-02 | Phase 3 | Implemented; modern-server device UAT deferred at phase close (2026-12-12), track via GitHub issues |
+| AUTH-03 | Phase 3 | Implemented; live revocation/refresh device UAT deferred at phase close (2026-12-12), track via GitHub issues |
+| LEGACY-02 | Phase 3 | Implemented; same-device phone-code sign-in passed on device (2026-12-12, `0.2.0.34-debug`), remaining device checks deferred, track via GitHub issues |
 | ARCH-03 | Phase 4 | Pending |
 | FILES-01 | Phase 4 | Pending |
 | FILES-02 | Phase 4 | Pending |

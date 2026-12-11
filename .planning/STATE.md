@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.2.0
 milestone_name: MVP-0 Vertical Slice
-current_phase: "03"
-current_phase_name: Authentication Flow
-status: verifying
-stopped_at: Phase 3 implementation verified in CI and awaiting device UAT
-last_updated: "2026-12-11T17:44:07Z"
-last_activity: 2026-12-11
-last_activity_desc: 97 JVM tests and the full Android build gate passed. Device UAT awaits the signed Phase 3 prerelease on main.
-state_head: 39b02cb10acd02174d029bab5839c4df06a3261d
+current_phase: "04"
+current_phase_name: Folder Browsing, Downloads & E2E
+status: planning
+stopped_at: Phase 3 closed by maintainer decision; remaining device UAT deferred to GitHub issues
+last_updated: "2026-12-11T19:49:57Z"
+last_activity: 2026-12-12
+last_activity_desc: Phase 3 closed. Same-device phone-code sign-in passed on device against Teldrive 1.8.3 (0.2.0.34-debug); remaining device checks deferred.
+state_head: b49c211879b5de1ade29c27135f164f5cdfbb233
 progress:
   total_phases: 5
   completed_phases: 0
@@ -25,18 +25,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** Phase 3 — Verify authentication on Teldrive 1.8.3 and 2.0.14+ on-device
+**Current focus:** Phase 4 — Plan folder browsing, downloads & E2E
 
 ## Current Position
 
-Phase: 03 (Authentication Flow)
-Plan: 5 of 5
-Total Plans in Phase: 5
-Status: Verifying
-Last activity: 2026-12-11 — Phase 3 automated verification complete
-Last Activity Description: 97 JVM tests and the Android build gates passed on the phase branch. The signed prerelease and device checks remain pending.
+Phase: 04 (Folder Browsing, Downloads & E2E)
+Plan: 0 of 4
+Total Plans in Phase: 4 (TBD in ROADMAP)
+Status: Planning
+Last activity: 2026-12-12 — Phase 3 closed by maintainer decision
+Last Activity Description: Phase 3 implementation and automated verification complete; same-device phone-code sign-in passed on device against Teldrive 1.8.3. Remaining device UAT deferred to GitHub issues.
 
-Progress: [██████████] 5/5 Phase 3 plans executed
+Progress: [----------] 0/4 Phase 4 plans executed
 
 ## Performance Metrics
 
@@ -105,6 +105,7 @@ Progress: [██████████] 5/5 Phase 3 plans executed
 - [Phase 01]: Kept the CI job single and least-privilege — the workflow stayed read-only (contents: read), added no release action, and only gained triggers and artifact uploads
 - [Phase 01]: Added .kotlin/ to .gitignore — the Kotlin DSL writes .kotlin/sessions/*.salive while compiling build scripts, and that local-only artifact must never reach the repository
 - [Phase 02.1]: Target Teldrive 1.8.3 and 2.0.14+ in the same app, superseding the original v2-only scope. — The user needs the existing 1.8.3 server. Setup records the API family so sign-in and file operations can use the appropriate contract.
+- [Phase 03]: Closed the phase by maintainer decision on 2026-12-12 with remaining device UAT deferred to GitHub issues instead of blocked on exhaustive on-device checks. — Same-device phone-code sign-in against live Teldrive 1.8.3 passed on device (0.2.0.34-debug) after adding phone-code auth for both families and a foreground keep-alive service for background app-switch survival. Modern-server, link-fallback, layout/lifecycle, and the remainder of UAT test 1 were not run on device and are recorded as deferred, not passed.
 
 ### Pending Todos
 
@@ -115,6 +116,7 @@ None yet.
 - **Android build:** Resolved in Plan 01-06 — CI run 47298147778 is green on the exact PR head `ad36ee6` with the full JDK 17 gate, and the `app-debug-apk` / `build-reports` artifacts are attached to it. The remaining checkpoint is the on-device launch (D-32): the host has no Android SDK platform or device, so the user installs the APK and confirms the setup screen.
 - **Download fallback:** Decide whether to support API 26–28 downloads or raise `minSdk`; the plan currently targets `minSdk 26`.
 - Phase 02.1 legacy 1.8.3 setup UAT passed on device. Phase 02 modern setup UAT still needs a Teldrive 2.0.14+ instance.
+- **Phase 03 deferred device UAT:** Remainder of UAT test 1, test 2 (2.0.14+ sign-in), test 3 (Telegram-less link fallback), and test 4 (layout/lifecycle) were deferred by maintainer decision at phase close (2026-12-12). Track any problems as GitHub issues; see `.planning/phases/03-authentication-flow/03-UAT.md`.
 
 ### Roadmap Evolution
 
@@ -130,6 +132,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-11T17:44:07Z
-Stopped at: Phase 3 implementation verified in CI and awaiting device UAT
-Resume file: .planning/phases/03-authentication-flow/03-UAT.md
+Last session: 2026-12-11T19:49:57Z
+Stopped at: Phase 3 closed by maintainer decision; next: plan Phase 4
+Resume file: .planning/ROADMAP.md (Phase 4)

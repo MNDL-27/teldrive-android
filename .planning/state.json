@@ -4,9 +4,9 @@
   "milestone": "v0.2.0 — MVP-0 Vertical Slice",
   "phases": [],
   "next": {
-    "command": "/gsd-verify-work 3",
-    "label": "Run Phase 3 device UAT",
-    "reason": "Phase 3 has five completed plans and 97 passing JVM tests. The device checks require a signed Phase 3 prerelease."
+    "command": "/gsd-plan-phase 4",
+    "label": "Plan Phase 4: Folder Browsing, Downloads & E2E",
+    "reason": "Phase 3 is closed by maintainer decision: implementation and automated verification passed, same-device phone-code sign-in passed on device against Teldrive 1.8.3, and the remaining device checks were deferred to GitHub issues rather than run exhaustively."
   },
-  "updated_at": "2026-12-11T17:44:07Z"
+  "updated_at": "2026-12-11T19:49:57Z"
 }

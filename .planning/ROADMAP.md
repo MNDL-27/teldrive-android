@@ -89,7 +89,7 @@ Plans:
   4. The 1.8.3 flow uses the saved server URL and verified WebSocket protocol, completes the HTTP session exchange, and encrypts the resulting session credential. Device testing covers QR sign-in and re-authentication.
 **Plans**: 5/5 plans executed
 
-**Verification:** Automated CI passed with 97 JVM tests. Device UAT pending.
+**Verification:** Complete — automated CI passed (97 JVM tests at `39b02cb`, plus phone-code/keep-alive follow-ups green in CI). On device, same-device phone-code sign-in on Teldrive 1.8.3 passed on 2026-12-12 (`0.2.0.34-debug`). Remaining device checks (modern server, link fallback, layout/lifecycle, and the rest of test 1) were deferred by maintainer decision at phase close and will be tracked as GitHub issues if encountered.
 
 Plans:
 **Wave 1**
