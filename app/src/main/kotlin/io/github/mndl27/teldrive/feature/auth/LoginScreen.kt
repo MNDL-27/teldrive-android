@@ -6,7 +6,6 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.BorderStroke
@@ -64,6 +63,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
@@ -522,7 +522,7 @@ private fun personalError(failure: AuthFailure, apiKey: Boolean): Int =
 private fun launchTelegram(context: Context, url: String): Boolean {
     if (!isTelegramLoginUrl(url)) return false
     return try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme()))
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri().normalizeScheme()))
         true
     } catch (_: ActivityNotFoundException) {
         false

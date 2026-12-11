@@ -4,9 +4,9 @@
   "milestone": "v0.2.0 — MVP-0 Vertical Slice",
   "phases": [],
   "next": {
-    "command": "/gsd-verify-work 02.1",
-    "label": "Run Phase 02.1 device UAT",
-    "reason": "Phase 02.1 has one completed plan, 52 passing JVM tests, and two pending device checks."
+    "command": "/gsd-verify-work 3",
+    "label": "Run Phase 3 device UAT",
+    "reason": "Phase 3 has five completed plans and 97 passing JVM tests. The device checks require a signed Phase 3 prerelease."
   },
-  "updated_at": "2026-12-06T23:43:50Z"
+  "updated_at": "2026-12-11T17:44:07Z"
 }

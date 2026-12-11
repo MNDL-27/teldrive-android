@@ -29,15 +29,15 @@ import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 
 @Composable
 internal fun FilesPlaceholderScreen(
-    serverBaseUrl: String = "",
-    lastVerifiedVersion: String? = null,
-    authMethodLabel: String = "",
-    uiState: FilesPlaceholderUiState = FilesPlaceholderUiState(),
+    serverBaseUrl: String,
+    lastVerifiedVersion: String?,
+    authMethodLabel: String,
+    uiState: FilesPlaceholderUiState,
+    modifier: Modifier = Modifier,
     onVerifySession: () -> Unit = {},
     onRequestDialog: (FilesConfirmationDialog) -> Unit = {},
     onConfirmDialog: () -> Unit = {},
     onDismissDialog: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val actionSize = Modifier.defaultMinSize(minHeight = 48.dp)
     val colors = MaterialTheme.colorScheme

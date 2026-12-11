@@ -99,10 +99,10 @@ Explicitly excluded from the project.
 | SETUP-02 | Phase 2 | Pending |
 | ARCH-02 | Phase 2 | Pending |
 | LEGACY-01 | Phase 02.1 | Pending |
-| AUTH-01 | Phase 3 | Pending |
-| AUTH-02 | Phase 3 | Pending |
-| AUTH-03 | Phase 3 | Pending |
-| LEGACY-02 | Phase 3 | Pending |
+| AUTH-01 | Phase 3 | Implemented, device UAT pending |
+| AUTH-02 | Phase 3 | Implemented, device UAT pending |
+| AUTH-03 | Phase 3 | Implemented, device UAT pending |
+| LEGACY-02 | Phase 3 | Implemented, device UAT pending |
 | ARCH-03 | Phase 4 | Pending |
 | FILES-01 | Phase 4 | Pending |
 | FILES-02 | Phase 4 | Pending |

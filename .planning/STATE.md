@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.2.0
 milestone_name: MVP-0 Vertical Slice
-current_phase: "02.1"
-current_phase_name: Teldrive 1.8.3 Setup Compatibility
+current_phase: "03"
+current_phase_name: Authentication Flow
 status: verifying
-stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-12-08T14:21:52.191Z"
-last_activity: 2026-12-07
-last_activity_desc: 52 JVM tests and the Android build gates passed. Legacy 1.8.3 setup UAT passed on device (APK 0.2.0.17-debug); modern 2.0.14+ setup UAT pending.
-state_head: 4d78eb40f6f4d3fb0dd2d72e0c1a9f7cd811716c
+stopped_at: Phase 3 implementation verified in CI and awaiting device UAT
+last_updated: "2026-12-11T17:44:07Z"
+last_activity: 2026-12-11
+last_activity_desc: 97 JVM tests and the full Android build gate passed. Device UAT awaits the signed Phase 3 prerelease on main.
+state_head: 39b02cb10acd02174d029bab5839c4df06a3261d
 progress:
   total_phases: 5
   completed_phases: 0
-  total_plans: 11
-  completed_plans: 11
+  total_plans: 16
+  completed_plans: 16
   percent: 0
 ---
 
@@ -25,18 +25,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** Phase 02.1 — Verify Teldrive 1.8.3 and modern setup on device
+**Current focus:** Phase 3 — Verify authentication on Teldrive 1.8.3 and 2.0.14+ on-device
 
 ## Current Position
 
-Phase: 02.1 (Teldrive 1.8.3 Setup Compatibility)
-Plan: 1 of 1
-Total Plans in Phase: 1
+Phase: 03 (Authentication Flow)
+Plan: 5 of 5
+Total Plans in Phase: 5
 Status: Verifying
-Last activity: 2026-12-07 — Phase 02.1 automated verification complete
-Last Activity Description: 52 JVM tests and the Android build gates passed. Legacy 1.8.3 setup UAT passed on device (APK 0.2.0.17-debug); modern 2.0.14+ setup UAT pending.
+Last activity: 2026-12-11 — Phase 3 automated verification complete
+Last Activity Description: 97 JVM tests and the Android build gates passed on the phase branch. The signed prerelease and device checks remain pending.
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██████████] 5/5 Phase 3 plans executed
 
 ## Performance Metrics
 
@@ -130,6 +130,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-08T14:21:51.790Z
-Stopped at: Phase 3 UI-SPEC approved
-Resume file: .planning/phases/03-authentication-flow/03-UI-SPEC.md
+Last session: 2026-12-11T17:44:07Z
+Stopped at: Phase 3 implementation verified in CI and awaiting device UAT
+Resume file: .planning/phases/03-authentication-flow/03-UAT.md
