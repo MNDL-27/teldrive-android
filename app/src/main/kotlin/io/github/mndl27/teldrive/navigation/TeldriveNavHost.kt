@@ -14,9 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,10 +30,13 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.session.SessionState
+import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.ui.announceChanges
 import io.github.mndl27.teldrive.di.AppContainer
-import io.github.mndl27.teldrive.feature.auth.LoginPlaceholderScreen
+import io.github.mndl27.teldrive.feature.auth.LoginScreen
+import io.github.mndl27.teldrive.feature.auth.LoginViewModel
 import io.github.mndl27.teldrive.feature.files.FilesPlaceholderScreen
+import io.github.mndl27.teldrive.feature.files.FilesPlaceholderViewModel
 import io.github.mndl27.teldrive.feature.setup.ServerSetupScreen
 import io.github.mndl27.teldrive.feature.setup.ServerSetupViewModel
 import io.github.mndl27.teldrive.feature.setup.SetupNavigationEvent
@@ -122,30 +122,69 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 entry<AppRoute.Login> {
                     val login = gate as? SessionState.NeedsAuth
                     if (login != null) {
-                        var showNotice by remember { mutableStateOf(false) }
-                        LaunchedEffect(login.sessionExpiredNotice) {
-                            if (login.sessionExpiredNotice) {
-                                showNotice = true
-                                sessionManager.consumeSessionExpiredNotice()
+                        val model =
+                            viewModel<LoginViewModel>(key = "login_${login.profile}") {
+                                LoginViewModel(
+                                    login.profile,
+                                    login.sessionExpiredNotice,
+                                    container.modernAuthRepository,
+                                    container.legacyAuthRepository,
+                                    sessionManager,
+                                    container.dispatchers,
+                                )
                             }
-                        }
-                        LoginPlaceholderScreen(
-                            serverBaseUrl = login.profile.baseUrl,
-                            lastVerifiedVersion = login.profile.lastVerifiedVersion,
-                            showSessionExpiredNotice = showNotice || login.sessionExpiredNotice,
+                        val uiState by model.uiState.collectAsStateWithLifecycle()
+                        LoginScreen(
+                            model = model,
+                            uiState = uiState,
                             onChangeServer = {
                                 if (backStack.lastOrNull() == AppRoute.Login) {
-                                    showNotice = false
+                                    model.leaveForServerSetup()
                                     backStack.add(AppRoute.Setup(isEdit = true))
                                 }
                             },
                         )
                     }
                 }
-                entry<AppRoute.Files> { FilesPlaceholderScreen() }
+                entry<AppRoute.Files> {
+                    val files = gate as? SessionState.Authenticated
+                    if (files != null) {
+                        val model =
+                            viewModel<FilesPlaceholderViewModel>(key = "files_${files.profile}") {
+                                FilesPlaceholderViewModel(
+                                    files.profile,
+                                    container.modernAuthRepository,
+                                    container.legacyAuthRepository,
+                                    sessionManager,
+                                    container.dispatchers,
+                                )
+                            }
+                        val uiState by model.uiState.collectAsStateWithLifecycle()
+                        FilesPlaceholderScreen(
+                            serverBaseUrl = files.profile.baseUrl,
+                            lastVerifiedVersion = files.profile.lastVerifiedVersion,
+                            authMethodLabel = stringResource(authMethodLabelRes(files.credential)),
+                            uiState = uiState,
+                            onVerifySession = model::verifySession,
+                            onRequestDialog = model::requestDialog,
+                            onConfirmDialog = model::confirmDialog,
+                            onDismissDialog = model::dismissDialog,
+                        )
+                    }
+                }
             },
     )
 }
+
+internal fun authMethodLabelRes(credential: Credential): Int =
+    when (credential) {
+        is Credential.ApiKey -> R.string.files_auth_api_key
+        is Credential.LegacySessionCookie -> R.string.files_auth_telegram
+        is Credential.TokenPair ->
+            if (credential.refreshToken != null || credential.expiresAtEpochMs != null)
+                R.string.files_auth_telegram
+            else R.string.files_auth_bearer
+    }
 
 internal fun initialRouteFor(state: SessionState): AppRoute =
     when (state) {

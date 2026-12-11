@@ -23,23 +23,22 @@ internal class QrMatrix(val size: Int, private val modules: BooleanArray) {
  *
  * The matrix is rendered as one `androidx.compose.foundation.Canvas` box per dark module on a
  * `#FFFFFF` surface, so the encoder stays pure Kotlin and unit-testable without `android.graphics`.
- * `MARGIN = 0` leaves the quiet zone to the 16dp white `Surface` padding required by
- * `03-UI-SPEC.md`.
+ * The renderer adds the quiet zone so each module can align to whole pixels.
  */
 internal suspend fun encodeQrMatrix(
     content: String,
     dispatchers: DispatcherProvider,
-): QrMatrix =
-    withContext(dispatchers.default) {
-        val hints =
-            mapOf(
-                EncodeHintType.CHARACTER_SET to "UTF-8",
-                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 0,
-            )
-        val bits = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, hints)
-        val width = bits.width
-        val modules =
-            BooleanArray(width * bits.height) { index -> bits[index % width, index / width] }
-        QrMatrix(width, modules)
-    }
+): QrMatrix = withContext(dispatchers.default) { buildQrMatrix(content) }
+
+internal fun buildQrMatrix(content: String): QrMatrix {
+    val hints =
+        mapOf(
+            EncodeHintType.CHARACTER_SET to "UTF-8",
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+            EncodeHintType.MARGIN to 0,
+        )
+    val bits = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, hints)
+    val width = bits.width
+    val modules = BooleanArray(width * bits.height) { index -> bits[index % width, index / width] }
+    return QrMatrix(width, modules)
+}

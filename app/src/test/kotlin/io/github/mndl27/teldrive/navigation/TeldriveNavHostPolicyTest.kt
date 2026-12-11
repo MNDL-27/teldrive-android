@@ -1,6 +1,7 @@
 package io.github.mndl27.teldrive.navigation
 
 import androidx.navigation3.runtime.NavBackStack
+import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.ServerProfile
@@ -59,5 +60,40 @@ class TeldriveNavHostPolicyTest {
 
         backStack.removeAt(backStack.lastIndex)
         assertNull(reconcileNavigationStack(backStack, signedOut))
+    }
+
+    @Test
+    fun filesRoutesBackToLoginOnExpiryAndToSetupOnReset() {
+        val files = listOf(AppRoute.Files)
+        assertEquals(
+            listOf(AppRoute.Login),
+            reconcileNavigationStack(files, signedOut.copy(sessionExpiredNotice = true)),
+        )
+        assertEquals(listOf(AppRoute.Login), reconcileNavigationStack(files, signedOut))
+        assertEquals(
+            listOf(AppRoute.Setup()),
+            reconcileNavigationStack(files, SessionState.NeedsServerSetup),
+        )
+    }
+
+    @Test
+    fun filesSummaryDistinguishesCredentialMethods() {
+        assertEquals(R.string.files_auth_api_key, authMethodLabelRes(Credential.ApiKey("fixture")))
+        assertEquals(
+            R.string.files_auth_bearer,
+            authMethodLabelRes(Credential.TokenPair("fixture")),
+        )
+        assertEquals(
+            R.string.files_auth_telegram,
+            authMethodLabelRes(Credential.TokenPair("fixture", "refresh")),
+        )
+        assertEquals(
+            R.string.files_auth_telegram,
+            authMethodLabelRes(Credential.TokenPair("fixture", expiresAtEpochMs = 1)),
+        )
+        assertEquals(
+            R.string.files_auth_telegram,
+            authMethodLabelRes(Credential.LegacySessionCookie("fixture", profile.baseUrl)),
+        )
     }
 }
