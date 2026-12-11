@@ -487,6 +487,65 @@ class DefaultAppContainerTest {
         }
     }
 
+    @Test
+    fun fileRepositoriesAttachFamilyScopedCredentialsThroughTheContainer() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val container =
+                DefaultAppContainer(
+                    aeadProvider = TestAeadProvider(),
+                    storageDirProvider = { temporary.root },
+                )
+            val session = container.sessionManager
+
+            session.saveProfile(
+                ServerProfile(baseUrl = server.url("/proxy").toString(), updatedAtEpochMs = 1),
+            )
+            val modernGeneration = requireNotNull(session.requestSnapshot()).profileGeneration
+            assertTrue(
+                session.saveCredential(
+                    DEFAULT_PROFILE_ID,
+                    modernGeneration,
+                    Credential.TokenPair("tok-modern"),
+                ),
+            )
+            server.enqueue(MockResponse(body = FILES_BODY))
+            val modernResult =
+                container.modernFileRepository.listFolder(null, null, modernGeneration)
+            assertTrue(modernResult is io.github.mndl27.teldrive.data.model.AuthResult.Success)
+            val modernRequest = server.takeRequestWithin()
+            assertEquals("Bearer tok-modern", modernRequest.headers["Authorization"])
+            assertNull(modernRequest.headers["Cookie"])
+
+            session.saveProfile(
+                ServerProfile(
+                    baseUrl = server.url("/proxy").toString(),
+                    updatedAtEpochMs = 2,
+                    apiFamily = ServerApiFamily.Legacy183,
+                ),
+            )
+            val legacyGeneration = requireNotNull(session.requestSnapshot()).profileGeneration
+            assertTrue(
+                session.saveCredential(
+                    DEFAULT_PROFILE_ID,
+                    legacyGeneration,
+                    Credential.LegacySessionCookie("tok-legacy", server.url("/").originKey()),
+                ),
+            )
+            server.enqueue(
+                MockResponse(
+                    body = """{"items":[],"meta":{"count":0,"totalPages":0,"currentPage":1}}""",
+                ),
+            )
+            val legacyResult =
+                container.legacyFileRepository.listFolder(null, null, legacyGeneration)
+            assertTrue(legacyResult is io.github.mndl27.teldrive.data.model.AuthResult.Success)
+            val legacyRequest = server.takeRequestWithin()
+            assertEquals("access_token=tok-legacy", legacyRequest.headers["Cookie"])
+            assertNull(legacyRequest.headers["Authorization"])
+        }
+    }
+
     private fun plainRequest(server: MockWebServer): Request =
         Request.Builder().url(server.url("/api/health/live")).build()
 

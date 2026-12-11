@@ -13,7 +13,9 @@ import io.github.mndl27.teldrive.core.storage.AndroidTinkAeadProvider
 import io.github.mndl27.teldrive.core.storage.CredentialStore
 import io.github.mndl27.teldrive.core.storage.ProfileStore
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
+import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
+import io.github.mndl27.teldrive.data.repository.ModernFileRepository
 import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -103,6 +105,14 @@ internal constructor(
             json,
             dispatchers,
         )
+    }
+
+    override val modernFileRepository: ModernFileRepository by lazy {
+        ModernFileRepository(::createAuthenticatedRetrofit, dispatchers)
+    }
+
+    override val legacyFileRepository: LegacyFileRepository by lazy {
+        LegacyFileRepository(::createAuthenticatedRetrofit, dispatchers)
     }
 
     override val baseOkHttpClient: OkHttpClient by lazy {
