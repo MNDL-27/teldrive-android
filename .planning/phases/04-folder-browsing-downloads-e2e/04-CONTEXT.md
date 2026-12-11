@@ -1,7 +1,7 @@
 # Phase 4: Folder Browsing, Downloads & E2E - Context
 
 **Gathered:** 2026-12-12
-**Discussed:** 2026-12-12 — owner-confirmed (see `04-DISCUSSION-LOG.md`); the five questions put to the maintainer all selected the recommended option recorded below
+**Discussed:** 2026-12-12 — owner-confirmed in two rounds (see `04-DISCUSSION-LOG.md`); round 1 selected the recommended options, round 2 (gray areas) chose the file action sheet and pure server order over the drafts' defaults
 **Status:** Ready for planning
 
 <domain>
@@ -41,6 +41,7 @@ Out of scope (later milestones): search/sort/filter controls (`FILES-04`), creat
 - **D-10 (Session controls retained):** **Verify session**, **Sign out** (keeps profile, no false expiry banner), and **Change server** (clears profile, returns to setup) migrate from `FilesPlaceholderViewModel` into `FilesViewModel` with identical semantics and dialogs. A live `401` during browsing/downloading follows the existing interceptor contract (serialized refresh for Modern `TokenPair`, otherwise `onUnauthorized` → Login with the saved profile intact, `AUTH-03`/`SESSION-01`).
 - **D-11 (Breadcrumb stack, system Back):** Folder navigation is an in-ViewModel stack rendered as tappable breadcrumbs (root label from the saved server/account, not a hard-coded brand). System Back pops one breadcrumb level; at root, Back exits the app (existing Nav3 behavior). Rotation/process recreation restores the stack from the ViewModel (no persisted browse state in this phase).
 - **D-12 (Device-UAT deferral rule):** Device-only checks that cannot be completed in this environment (e.g. a physical API 26–28 device, a 2.0.14+ server) are recorded in `04-UAT.md` as **deferred with reasons**, never as passed. Following the Phase 3 closure precedent (2026-12-12), the maintainer may close the phase with deferred items tracked as GitHub issues; simulated/env-blocked checks must say so explicitly.
+- **D-13 (File tap opens an action sheet):** Tapping a file row opens a modal action sheet for that entry (name, size/date, encrypted badge) mirroring the row's contextual actions — **Download** when idle, progress + **Cancel** while running, **Open**/**Share** when completed, error + retry when failed. The row's trailing quick-action buttons remain as shortcuts. Folder rows still navigate directly on tap (no sheet). — **Owner-confirmed 2026-12-12** (gray-area round 2; button-only and tap-to-download alternatives rejected). Listing order is pure server order (D-03/D-04 confirmed; folders-first and in-phase sort controls rejected), duplicate filenames auto-rename with `(1)`, `(2)`… (D-06/D-07 confirmed), completed rows offer Open/Share only with no re-download button (D-09 confirmed), and session controls stay as footer buttons (D-10 confirmed).
 
 ### Claude's Discretion
 

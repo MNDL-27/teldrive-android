@@ -69,3 +69,66 @@
 
 **User's choice:** Foreground only for MVP
 **Notes:** Confirms `04-CONTEXT.md` D-06/D-08 scope boundary. Background downloads remain v0.4.0 (WorkManager) roadmap scope; the Phase 3 `AuthKeepAliveService` precedent is noted in `04-RESEARCH.md` Pitfall 8 as the known limitation, not a Phase 4 deliverable.
+
+---
+
+## Round 2 — Gray areas (2026-12-12)
+
+Follow-up at the maintainer's prompt ("what about all the gray space??????"): the undecided implementation areas around file interaction, listing order, duplicate handling, re-download, and session-control placement that the first discuss round had left as silent UI-SPEC defaults.
+
+### File tap behavior
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Tap opens action sheet | Tapping a file opens a small sheet: Download (or Open/Share if completed), plus file name/size/date. Extra tap per download, cleaner rows. | ✓ |
+| Download button only | Tapping a file row does nothing; actions happen only via the row's trailing buttons. Folder rows still navigate on tap. | |
+| Tap downloads immediately | One tap starts the download. Fast, but easy to trigger accidentally while scrolling. | |
+
+**User's choice:** Tap opens action sheet
+**Notes:** New decision `04-CONTEXT.md` D-13. Folder rows still navigate directly on tap; the sheet mirrors the row's contextual actions (Download / progress+Cancel / Open+Share / retry) and adds file details. This replaces the button-only default in the first `04-UI-SPEC.md` draft.
+
+### Listing order
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Pure server order (alphabetical) | Exactly as the server returns (name asc interleaved files+folders, correctly paginated). Predictable across pages. | ✓ |
+| Folders first, then name | Client-side sort of loaded entries — approximate across pages (verified: neither server offers a folders-first sort; Modern `FileSort` is name/updatedAt/size/id). | |
+| Add sort controls now | Pull sort-by (name/date/size) + direction UI from v0.3.0 (`FILES-04`) into Phase 4. | |
+
+**User's choice:** Pure server order (alphabetical)
+**Notes:** Confirms `04-CONTEXT.md` D-03/D-04 as planned (no sort parameters beyond server defaults; legacy `sort=name&order=asc` is the server default made explicit). Folders-first client sorting and in-phase sort UI were considered and rejected.
+
+### Duplicate filenames in Downloads
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Auto-rename with (1), (2)… | MediaStore does this automatically on new Android; the legacy writer mirrors it. Original file is never overwritten. | ✓ |
+| Overwrite the existing file | Re-download replaces the previous copy. | |
+| Ask every time | Dialog before downloading a duplicate: Replace / Rename / Cancel. | |
+
+**User's choice:** Auto-rename with (1), (2)…
+**Notes:** Confirms `04-CONTEXT.md` D-06/D-07 as planned (04-02 writers).
+
+### Re-downloading a completed file
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Open/Share only | Row stays completed until you leave/re-enter the folder. To get a fresh copy, delete it in Downloads and re-download. | ✓ |
+| Also offer Download again | Completed row also has a re-download button (another copy per the duplicate rule). | |
+
+**User's choice:** Open/Share only
+**Notes:** Confirms `04-CONTEXT.md` D-09 as planned. Known MVP caveat recorded in the option: if the external copy is deleted/moved, the row still presents the stale completed state until the folder is re-entered/refreshed.
+
+### Session control placement
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Keep footer buttons | Same visible buttons + confirmation dialogs as the placeholder (migrated verbatim). Maximum discoverability. | ✓ |
+| Overflow menu (⋮) | Session actions tucked into the top-bar menu. Cleaner browsing screen, more taps to sign out. | |
+
+**User's choice:** Keep footer buttons
+**Notes:** Confirms `04-CONTEXT.md` D-10 as planned.
+
+### Gray areas not put to a vote (defaults retained)
+
+Load-more auto-triggers near the end; cancelling a download is immediate (no confirmation); the root breadcrumb segment shows the account/server label; the storage permission is requested at download time on API 26–28; encrypted entries show a badge only; generic kind icons (no thumbnails this phase). These remain as encoded in `04-UI-SPEC.md` and may be revisited during execution review.

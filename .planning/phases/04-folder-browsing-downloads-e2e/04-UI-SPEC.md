@@ -11,13 +11,14 @@ Full-width browsing surface (not the centered `ServerFlowLayout` column used by 
 2. **Breadcrumb bar**: horizontally scrollable row of segments — root segment (account/server label from session feedback if known, else server host) followed by each open folder name. Current folder is non-clickable emphasized text; ancestors are 48dp touch targets that pop the stack to that level. Root segment pops to root.
 3. **List** (`LazyColumn`, weight 1): one row per entry.
    - Folder row: folder icon, name (1 line, ellipsis), subtitle `Folder` + modified date when known. Whole row clickable → push folder.
-   - File row: file icon (by kind only in this phase — no MIME iconography/thumbnails), name, subtitle with size (human readable) + modified date when known; `Encrypted` badge text when the entry is encrypted. Trailing actions (48dp each):
+   - File row: file icon (by kind only in this phase — no MIME iconography/thumbnails), name, subtitle with size (human readable) + modified date when known; `Encrypted` badge text when the entry is encrypted. **Tapping a file row opens the action sheet** (D-13, below). Trailing actions (48dp each, quick-action shortcuts mirroring the sheet):
      - Not downloaded / idle: **Download** icon-button.
      - Downloading this entry: linear progress (determinate when total known, else indeterminate) + percent text + **Cancel** icon-button; other rows' download buttons disabled.
      - Completed: **Open** and **Share** icon-buttons.
      - Failed: error text under the name + **Download** (retry) icon-button.
 4. **Footer actions** (retained verbatim from placeholder): **Verify session** (primary, busy spinner), **Sign out** (outlined, error color), **Change server** (text) in a wrapping `FlowRow`, with the existing confirmation dialogs/toasts semantics unchanged.
 5. **Load-more footer**: spinner row while the next page loads; silent no-op at end of folder. Pull-to-refresh (`PullToRefreshBox`) reloads page 1 of the current folder. Scrolling near the end triggers load-more exactly once per in-flight page (VM-guarded).
+6. **File action sheet** (D-13, owner-confirmed): `ModalBottomSheet` for the tapped file showing its name, size/date subtitle, and encrypted badge, with the same contextual actions as the row — **Download** (idle), progress + **Cancel** (running; sheet stays in sync with row progress), **Open**/**Share** (completed), error text + **Download** retry (failed). Selecting an action dismisses the sheet (except Cancel-download state changes, which dismiss back to the row). Folder rows never open a sheet.
 
 ## States
 
