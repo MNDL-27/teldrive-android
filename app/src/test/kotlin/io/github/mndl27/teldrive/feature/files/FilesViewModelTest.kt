@@ -196,7 +196,8 @@ class FilesViewModelTest {
 
             server.enqueue(MockResponse(body = PAGE1_BODY))
             vm.retry()
-            vm.awaitState { it.entries.size == 3 && it.loadFailure == null }
+            val retried = vm.awaitState { it.entries.size == 3 && it.loadFailure == null }
+            assertEquals(3, retried.entries.size)
         }
     }
 
