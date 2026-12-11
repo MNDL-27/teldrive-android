@@ -18,6 +18,10 @@ class DynamicBaseUrlInterceptor(private val sessionManager: SessionManager) : In
             sessionManager.requestSnapshot()
                 ?: throw IOException("The Teldrive session is still loading")
         val profile = snapshot.profile ?: throw IOException("No Teldrive server configured")
+        val pinnedProfile = request.tag(ProfileRequestTag::class.java)
+        if (pinnedProfile != null && pinnedProfile.generation != snapshot.profileGeneration) {
+            throw IOException("The configured Teldrive server changed")
+        }
         if (
             !placeholder.isSameOrigin(request.url) || !request.url.encodedPath.startsWith("/api/")
         ) {
@@ -27,7 +31,7 @@ class DynamicBaseUrlInterceptor(private val sessionManager: SessionManager) : In
             profile.baseUrl.toHttpUrlOrNull()
                 ?: throw IOException("Invalid saved Teldrive server URL")
         if (!base.isHttps && !HostClassifier.isLocalHost(base.host) && !profile.allowCleartext) {
-            throw IOException("Remote cleartext HTTP requires consent for this server")
+            throw CleartextConsentRequiredException()
         }
 
         val url =
@@ -47,6 +51,12 @@ class DynamicBaseUrlInterceptor(private val sessionManager: SessionManager) : In
         val placeholder = NetworkConfig.AUTHENTICATED_BASE_URL.toHttpUrl()
     }
 }
+
+/** Pins a sign-in or session operation to the profile that started it. */
+internal data class ProfileRequestTag(val generation: Long)
+
+internal class CleartextConsentRequiredException :
+    IOException("Remote cleartext HTTP requires consent for this server")
 
 internal fun HttpUrl.isSameOrigin(other: HttpUrl): Boolean =
     scheme == other.scheme && host == other.host && port == other.port
