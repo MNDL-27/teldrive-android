@@ -8,7 +8,7 @@ status: planning
 stopped_at: Phase 4 planned (04-CONTEXT/RESEARCH/UI-SPEC/VALIDATION + 04-01..04-04 PLANs); ready to execute
 last_updated: "2026-12-11T20:01:32Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 4 planned: dual-family repositories, StreamDownloader with MediaStore + API 26–28 fallback, FilesScreen, and E2E/UAT close-out.
+last_activity_desc: Phase 4 planned and researched: dual-family repositories, StreamDownloader with MediaStore + API 26–28 fallback, FilesScreen, and E2E/UAT close-out.
 state_head: 0e9f5953cfadb96c0a265dfdc6f43b2ca1841416
 progress:
   total_phases: 5
