@@ -177,7 +177,7 @@ class DefaultAppContainerTest {
                     ),
                 )
                 assertEquals(401, files.listFiles().code())
-                assertEquals("/proxy/api/v1/files", server.takeRequestWithin().target)
+                assertEquals("/proxy/api/v1/files", server.takeRequestWithin().url.encodedPath)
                 assertEquals("/proxy/api/v1/auth/refresh", server.takeRequestWithin().target)
                 assertEquals(0, destination.requestCount)
                 assertNull(container.sessionManager.requestSnapshot()?.credential)
@@ -209,7 +209,10 @@ class DefaultAppContainerTest {
             try {
                 val refresh =
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        assertEquals("/proxy/api/v1/files", server.takeRequestWithin().target)
+                        assertEquals(
+                            "/proxy/api/v1/files",
+                            server.takeRequestWithin().url.encodedPath,
+                        )
                         server.takeRequestWithin()
                     }
                 assertEquals("/proxy/api/v1/auth/refresh", refresh.target)
