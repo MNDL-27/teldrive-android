@@ -69,7 +69,7 @@ class StreamDownloaderTest {
             assertEquals("hello-download", writer.bytes.toString())
             assertEquals(1, writer.commitCount)
             assertEquals(0, writer.abortCount)
-            assertEquals(DownloadProgress(15, 15), progress.last())
+            assertEquals(DownloadProgress(14, 14), progress.last())
         }
     }
 
