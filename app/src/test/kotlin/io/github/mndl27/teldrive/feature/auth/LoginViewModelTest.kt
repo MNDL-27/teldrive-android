@@ -227,6 +227,37 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun signInAttemptsKeepTheProcessAwakeUntilTheyEnd() = runBlocking {
+        MockWebServer().use { server ->
+            val awake = mutableListOf<Boolean>()
+            val vm =
+                viewModel(
+                    saveProfile(server, ServerApiFamily.Legacy183),
+                    keepAwake = { awake.add(it) },
+                )
+            server.upgrade { socket, _ -> socket.send(legacyQr("token")) }
+            vm.startQrSignIn()
+            vm.awaitQr<QrLoginUiState.QrReady>()
+            assertTrue(awake.last())
+            vm.cancelQrSignIn()
+            assertFalse(awake.last())
+
+            vm.selectTab(LoginTab.PhoneCode)
+            server.upgrade { socket, text ->
+                if (text.contains("\"message\":\"sendcode\"")) {
+                    socket.send("""{"type":"auth","payload":{"phoneCodeHash":"hash-1"}}""")
+                }
+            }
+            vm.onPhoneNumberChanged("+919876543210")
+            vm.submitPhoneNumber()
+            vm.awaitPhone<PhoneLoginUiState.EnterCode>()
+            assertTrue(awake.last())
+            vm.useDifferentPhoneNumber()
+            assertFalse(awake.last())
+        }
+    }
+
+    @Test
     fun legacyPhoneCodeSignInWorksOnTheSameDeviceAsTelegram() = runBlocking {
         MockWebServer().use { server ->
             val vm = viewModel(saveProfile(server, ServerApiFamily.Legacy183))
@@ -322,6 +353,7 @@ class LoginViewModelTest {
         profile: ServerProfile,
         expired: Boolean = false,
         pollIntervalMs: Long = 1_000,
+        keepAwake: (Boolean) -> Unit = {},
     ) =
         LoginViewModel(
             profile,
@@ -336,6 +368,7 @@ class LoginViewModelTest {
             container.legacyAuthRepository,
             manager,
             testDispatchers(Dispatchers.Default),
+            keepAwake = keepAwake,
         )
 
     private suspend fun authenticated() =

@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.mndl27.teldrive.R
+import io.github.mndl27.teldrive.core.keepalive.AuthKeepAliveService
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.ui.announceChanges
@@ -122,6 +124,7 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 entry<AppRoute.Login> {
                     val login = gate as? SessionState.NeedsAuth
                     if (login != null) {
+                        val context = LocalContext.current
                         val model =
                             viewModel<LoginViewModel>(key = "login_${login.profile}") {
                                 LoginViewModel(
@@ -131,6 +134,10 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                                     container.legacyAuthRepository,
                                     sessionManager,
                                     container.dispatchers,
+                                    keepAwake = { active ->
+                                        if (active) AuthKeepAliveService.start(context)
+                                        else AuthKeepAliveService.stop(context)
+                                    },
                                 )
                             }
                         val uiState by model.uiState.collectAsStateWithLifecycle()

@@ -4,6 +4,9 @@
     <!-- Network access for the teldrive API (LAN or cloudflared tunnel) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Keeps the sign-in session alive in the background while the user approves in Telegram. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Telegram sign-in (tg://login?token=...): visible on Android 11+ so the
          same-device approval deep link can resolve to a Telegram app. -->
@@ -28,6 +31,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Teldrive">
+
+        <service
+            android:name=".core.keepalive.AuthKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <activity
             android:name=".MainActivity"

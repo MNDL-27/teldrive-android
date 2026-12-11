@@ -39,6 +39,8 @@
     <string name="setup_error_network">Couldn’t complete the Teldrive setup check. Check the server address and try again.</string>
     <string name="setup_error_save">Couldn’t save the server settings. Try connecting again.</string>
     <string name="session_loading">Restoring session…</string>
+    <string name="auth_keepalive_channel_name">Sign-in</string>
+    <string name="auth_keepalive_text">Waiting for Telegram sign-in to finish…</string>
     <string name="login_title">Sign in to Teldrive</string>
     <string name="login_version">Teldrive version</string>
     <string name="login_session_expired">Session expired — sign in again</string>

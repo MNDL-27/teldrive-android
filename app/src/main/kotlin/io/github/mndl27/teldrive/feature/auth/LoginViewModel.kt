@@ -119,6 +119,7 @@ internal class LoginViewModel(
     private val legacyAuthRepository: LegacyAuthRepository,
     private val sessionManager: SessionManager,
     private val dispatchers: DispatcherProvider,
+    private val keepAwake: (Boolean) -> Unit = {},
 ) : ViewModel() {
     private val state = MutableStateFlow(LoginUiState(profile, initialSessionExpiredNotice))
     val uiState = state.asStateFlow()
@@ -140,6 +141,11 @@ internal class LoginViewModel(
 
     init {
         if (initialSessionExpiredNotice) sessionManager.consumeSessionExpiredNotice()
+    }
+
+    override fun onCleared() {
+        keepAwake(false)
+        super.onCleared()
     }
 
     fun selectTab(tab: LoginTab) {
@@ -191,6 +197,7 @@ internal class LoginViewModel(
         val attempt = QrAttempt(snapshot, attemptScope)
         qrAttempt = attempt
         setQr(QrLoginUiState.Connecting)
+        keepAwake(true)
 
         when (profile.apiFamily) {
             ServerApiFamily.Modern ->
@@ -542,6 +549,7 @@ internal class LoginViewModel(
         val attempt = PhoneAttempt(snapshot, attemptScope)
         attempt.phoneNumber = phoneNumber
         phoneAttempt = attempt
+        keepAwake(true)
         when (profile.apiFamily) {
             ServerApiFamily.Legacy183 -> {
                 val handle =
@@ -666,6 +674,7 @@ internal class LoginViewModel(
         phoneAttempt = null
         active?.legacyHandle?.close()
         active?.scope?.cancel()
+        keepAwake(false)
     }
 
     private fun setPhone(phoneState: PhoneLoginUiState) {
@@ -790,6 +799,7 @@ internal class LoginViewModel(
         val active = qrAttempt
         qrAttempt = null
         active?.scope?.cancel()
+        keepAwake(false)
     }
 
     private fun setQr(qr: QrLoginUiState) {
