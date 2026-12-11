@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -112,7 +113,7 @@ class ModernFileRepositoryTest {
                 AuthResult.Failure(AuthFailure.UnexpectedResponse),
                 repository.listFolder(null, null, generation),
             )
-            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         }
     }
 
