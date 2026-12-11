@@ -16,7 +16,7 @@ number: 1
 name: Modern (2.0.14+) browsing, download, and session lifecycle
 expected: |
   Fresh sign-in opens a browsable root; nested folders, pagination, refresh, download, and open/share all work; kill/relaunch keeps the session.
-awaiting: signed prerelease and device feedback
+awaiting: remainder of test 2 (nested browse, pagination, download) and tests 1, 3, 4
 
 ## Tests
 
@@ -34,7 +34,7 @@ Repeat the browsing/download flow against the 1.8.3 server (sign in via **Phone 
 
 expected: Legacy root/nested browsing, multi-page loading without missing/duplicated boundary entries, streamed download completes correctly, and phone-code sign-in still survives switching to Telegram.
 
-result: [pending]
+result: [partial] On 2026-12-12 with signed prerelease `0.2.0.70-debug`: root listing loads on the live 1.8.3 server (first page of folders visible; the earlier load failure on `0.2.0.65-debug` was the phone on mobile data with the LAN server unreachable — not a code path difference, listing code was unchanged between builds) and **Verify session** reports the session active. Phone-code sign-in regression was already passed on this device/server in Phase 3 (`0.2.0.34-debug`). Still pending: nested folder browse, multi-page boundary check, and a streamed download verified byte-identical/openable.
 
 ### 3. API 26–28 download fallback
 
@@ -56,7 +56,8 @@ result: [pending]
 
 total: 4
 passed: 0
+partial: 1
 issues: 0
-pending: 4
+pending: 3
 skipped: 0
 blocked: 0
