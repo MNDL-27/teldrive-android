@@ -19,7 +19,7 @@ v0.2.0 (MVP-0: setup → auth → browse → download on Teldrive 1.8.3 and 2.0.
   2. On device, search narrows a folder, sort changes order predictably on both families, category chips filter, and the details sheet shows correct metadata for a file and a folder.
 **Plans**: 3/3 plans executed
 
-**Verification:** Automated CI passed with 151 JVM tests (branch run 48999828915, main run 49000213799; lint 0 errors). Signed prerelease `0.2.0.90-debug` published with whole-drive search, scoped sort, and download-speed fixes; device UAT (`01-UAT.md`) pending.
+**Verification:** Automated CI passed with 154 JVM tests (branch run 49027864290, main run 49028567743; lint 0 errors). Signed prerelease `0.2.0.100-debug` published with root sort/search fixes; device UAT (`01-UAT.md`) pending.
 
 Plans:
 - [x] 01-01-PLAN.md — FolderQuery domain type, Modern + Legacy search/sort/filter repository support (incl. legacy parentId=nil root find), and persisted SettingsStore

@@ -3,15 +3,15 @@ phase: 01-search-sort-filters-file-details
 milestone: v0.3.0
 verified: 2026-12-12
 status: human_needed
-code_head: 01dc0cc0c699b4bd17d7590bc7b03f9005e6c436
-automated_tests: 151
+code_head: b3739537f5b82d03102cf26b55eee002e5c7bbed
+automated_tests: 154
 automated_failures: 0
 automated_skips: 0
 ---
 
 # Phase 1 (v0.3.0) Verification
 
-GitHub Actions passed OpenAPI verification and generation, generated Kotlin compilation, ktfmt, Android lint (0 errors, 9 warnings), the FOSS dependency check, **151 JVM tests**, and debug APK assembly at `01dc0cc`. Unit tests recorded zero failures and skips in run 48999828915 on the phase branch, re-verified on `main` in run 49000213799. Signed prerelease **0.2.0.90-debug** was published by release run 49000549042.
+GitHub Actions passed OpenAPI verification and generation, generated Kotlin compilation, ktfmt, Android lint (0 errors, 9 warnings), the FOSS dependency check, **154 JVM tests**, and debug APK assembly at `b373953`. Unit tests recorded zero failures and skips in run 49027864290 on the phase branch, re-verified on `main` in run 49028567743. Signed prerelease **0.2.0.100-debug** was published by release run 49029002412.
 
 | Requirement | Automated evidence | Device evidence pending |
 |---|---|---|
@@ -23,6 +23,8 @@ The earlier phase's session, repository, download, and architecture suites all s
 
 ## Closure
 
-Automated verification is complete at `01dc0cc`. Follow-up device feedback on `0.2.0.85-debug` found that folder-only search was too restrictive and that sort could appear to reset scope. The fix uses **Whole drive by default** (Modern `scope=drive`, Legacy `deepSearch=true&path=/`) with a **This folder** alternative, plus regression tests proving sort/category changes preserve the current folder and breadcrumbs. Download progress now includes average transfer speed; all 151 tests pass on `main`.
+Automated verification is complete at `b373953`. Follow-up device feedback on `0.2.0.85-debug` found that folder-only search was too restrictive and that sort could appear to reset scope. Whole-drive search was added (Modern `scope=drive`, Legacy `deepSearch=true&path=/`) with a **This folder** alternative, plus average download speed.
+
+A later live reproduction and independent GLM review found two root-specific defects: root sort/category used `parentId=nil` and returned only the literal root row, and root **This folder** text search returned empty for ordinary text. The fix uses `path=/` with no `parentId` for root sort/category, and uses the actual root folder id learned from listing rows for root direct-child text search. Regression tests now cover both paths plus nested sort and scope toggling; **154 tests pass on `main`**. Device verification by a separate agent was attempted but is currently blocked by a stale device lease and a provider screening outage; it is not marked passed here.
 
 Device outcomes are recorded in `01-UAT.md`: steps are marked passed only after device runs on the signed prerelease; environment-blocked checks (Modern server, any unexercised device behavior) are deferred with reasons per the Phase 3/4 precedent and never silently passed. This section is finalized when UAT results are recorded.

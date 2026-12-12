@@ -9,9 +9,9 @@ source: [01-VERIFICATION.md]
 
 Use the signed GitHub prerelease whose commit includes this phase. Publishing requires a successful CI run on `main`. [GitHub prereleases](https://github.com/MNDL-27/teldrive-android/releases)
 
-Signed prerelease for this checklist: **`0.2.0.97-debug`** (target commit `4179161` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.97-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.97-debug/app-debug.apk); main evidence run 49017559826, 153 tests). Install over `0.2.0.90-debug` (same signing key).
+Signed prerelease for this checklist: **`0.2.0.100-debug`** (target commit `b373953` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.100-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.100-debug/app-debug.apk); main evidence run 49028567743, 154 tests). Install over `0.2.0.97-debug` (same signing key).
 
-**Retest note (2026-12-12):** this build addresses the reported failures: search now defaults to **Whole drive** with folders included (a **This folder** toggle is available for the original scope), sort/category changes stay in the current folder (regression-tested), and running downloads show average transfer speed next to progress.
+**Retest note (2026-12-13):** this build also fixes the root-specific failures found during independent review and live reproduction: root sort/category requests now preserve the original `path=/` root listing instead of returning the drive's literal root row, and root **This folder** text search scopes by the actual root folder id learned from listing entries (so it no longer returns empty for normal text). Whole-drive search and transfer speed are unchanged.
 
 ## Current Test
 
@@ -25,7 +25,7 @@ awaiting: signed prerelease and device feedback
 
 ### 1. Legacy 1.8.3 search, sort, and filters
 
-On the live 1.8.3 server, open a folder with mixed files/folders and enough content to scroll. Leave the scope at **Whole drive** and type part of a folder name or filename in **Search files and folders**: both matching folders and files across the entire drive should appear, not just direct children. Switch the scope to **This folder** and confirm only direct children of the open folder match. Clear the field to restore the listing. While in a nested folder, change sort to Date then Size and toggle ascending/descending: the breadcrumbs and folder must not change. Select Images + Videos and confirm a union of matching entries appears; deselect to restore. Pull-to-refresh and load more with the query still active.
+On the live 1.8.3 server, open a folder with mixed files/folders and enough content to scroll. Leave the scope at **Whole drive** and type part of a folder name or filename in **Search files and folders**: both matching folders and files across the entire drive should appear, not just direct children. Switch the scope to **This folder** and confirm only direct children of the open folder match. At root, also search for a known direct-child name and confirm it appears (this previously returned empty). Clear the field to restore the listing. While in a nested folder, change sort to Date then Size and toggle ascending/descending: the breadcrumbs and folder must not change. Select Images + Videos and confirm a union of matching entries appears; deselect to restore. Pull-to-refresh and load more with the query still active.
 
 expected: Whole-drive search returns both folders and files from every directory; This folder limits results to direct children; sort never navigates or changes folder; chips union-filter; pagination carries the active query without mixing unfiltered rows. Downloads show live average speed (e.g. 1.2 MB/s) while progressing.
 
