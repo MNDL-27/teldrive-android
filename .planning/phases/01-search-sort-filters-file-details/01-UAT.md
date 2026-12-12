@@ -9,7 +9,9 @@ source: [01-VERIFICATION.md]
 
 Use the signed GitHub prerelease whose commit includes this phase. Publishing requires a successful CI run on `main`. [GitHub prereleases](https://github.com/MNDL-27/teldrive-android/releases)
 
-Signed prerelease for this checklist: **`0.2.0.85-debug`** (target commit `cbdff7e` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.85-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.85-debug/app-debug.apk); branch evidence run 48957621561, main run 48958121320). Install over `0.2.0.70-debug` (same signing key).
+Signed prerelease for this checklist: **`0.2.0.90-debug`** (target commit `01dc0cc` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.90-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.90-debug/app-debug.apk); branch evidence run 48999828915, main run 49000213799, 151 tests). Install over `0.2.0.85-debug` (same signing key).
+
+**Retest note (2026-12-12):** this build addresses the reported failures: search now defaults to **Whole drive** with folders included (a **This folder** toggle is available for the original scope), sort/category changes stay in the current folder (regression-tested), and running downloads show average transfer speed next to progress.
 
 ## Current Test
 
@@ -23,9 +25,9 @@ awaiting: signed prerelease and device feedback
 
 ### 1. Legacy 1.8.3 search, sort, and filters
 
-On the live 1.8.3 server, open a folder with mixed files/folders and enough content to scroll. Type a partial filename in **Search in this folder** and wait for the debounce: the listing is replaced with matches, not appended. Clear it: the original listing returns. Change sort to Date then Size and toggle ascending/descending. Select Images + Videos and confirm a union of matching entries appears; deselect to restore. Pull-to-refresh and load more with the query still active.
+On the live 1.8.3 server, open a folder with mixed files/folders and enough content to scroll. Leave the scope at **Whole drive** and type part of a folder name or filename in **Search files and folders**: both matching folders and files across the entire drive should appear, not just direct children. Switch the scope to **This folder** and confirm only direct children of the open folder match. Clear the field to restore the listing. While in a nested folder, change sort to Date then Size and toggle ascending/descending: the breadcrumbs and folder must not change. Select Images + Videos and confirm a union of matching entries appears; deselect to restore. Pull-to-refresh and load more with the query still active.
 
-expected: Current-folder search works (partial text, case/spacing behavior accepted by the server); sort and chips change results predictably; pagination carries the active query without mixing unfiltered rows.
+expected: Whole-drive search returns both folders and files from every directory; This folder limits results to direct children; sort never navigates or changes folder; chips union-filter; pagination carries the active query without mixing unfiltered rows. Downloads show live average speed (e.g. 1.2 MB/s) while progressing.
 
 result: [pending]
 

@@ -17,6 +17,10 @@
 - Signed prerelease **0.2.0.85-debug** published (release run 48958436059; target commit `cbdff7e`).
 - Integration fixes: `kotlin.coroutines.CoroutineContext` import (was incorrectly kotlinx), named `clearDownloadRecordsAction` argument, omitted empty Modern category on search-only, Settings sign-out cancels active Files downloads first.
 
+## Follow-up device fixes (2026-12-12)
+
+User testing on `0.2.0.85-debug` found folder-only search too restrictive and sort appearing to reset scope. The follow-up commit `01dc0cc` adds a **This folder / Whole drive** choice with **Whole drive as the new default**: Modern `FileListScope.DRIVE` with no parent narrowing, Legacy `operation=find&deepSearch=true&path=/` with no `parentId`, so folder names and files anywhere in the drive match. Sort/category-only changes retain the current folder. A **This folder** choice preserves the original direct-child behavior. Running downloads now report average bytes/second in the row and sheet. New regression tests cover Modern/Legacy whole-drive requests, nested sort breadcrumbs/params, scope toggling, and the new speed field. CI is green at 151 tests and signed prerelease **`0.2.0.90-debug`** is published.
+
 ## Remaining
 
 Device steps in `01-UAT.md` (discovery on legacy, details, settings actions, theme persistence, rotation/font scale) are pending user execution; Modern equivalents are deferred (no 2.0.14+ server). Phase-close status will be updated only from those outcomes.

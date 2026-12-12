@@ -6,7 +6,7 @@
   "next": {
     "command": "/gsd-verify-work 1",
     "label": "Run v0.3.0 Phase 1 device UAT",
-    "reason": "Phase 1 implementation is complete and automated-verified (147 JVM tests, lint clean) with signed prerelease 0.2.0.85-debug published. Device checks (Legacy discovery, details, settings, theme persistence, rotation) remain in 01-UAT.md; Modern checks are deferred (no server)."
+    "reason": "Phase 1 implementation and follow-up fixes are automated-verified (151 JVM tests, lint clean) with signed prerelease 0.2.0.90-debug published (whole-drive search, scoped sort, download speed). Device checks (Legacy discovery, details, settings, theme persistence, rotation) remain in 01-UAT.md; Modern checks are deferred (no server)."
   },
   "updated_at": "2026-12-12T05:39:19Z"
 }

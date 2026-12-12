@@ -8,8 +8,8 @@ status: verifying
 stopped_at: Phase 1 (v0.3.0) implemented and automated-verified; signed prerelease 0.2.0.85-debug published, device UAT pending
 last_updated: "2026-12-12T05:39:19Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 1 executed (147 JVM tests green, lint 0 errors). Signed prerelease 0.2.0.85-debug published; 01-UAT device checks pending.
-state_head: cbdff7edfab6f768e82ee17f1033d82ab49444b6
+last_activity_desc: Phase 1 executed and follow-up fixed (151 JVM tests green). Signed prerelease 0.2.0.90-debug published with whole-drive search, scoped sort, and download speed; 01-UAT device checks pending.
+state_head: 01dc0cc0c699b4bd17d7590bc7b03f9005e6c436
 progress:
   total_phases: 3
   completed_phases: 0
@@ -34,7 +34,7 @@ Plan: 3 of 3
 Total Plans in Phase: 3
 Status: Verifying
 Last activity: 2026-12-12 — Phase 1 (v0.3.0) executed and automated-verified
-Last Activity Description: All 3 Phase 1 plans executed; 147 JVM tests green and signed prerelease 0.2.0.85-debug published. Device UAT (01-UAT.md) pending.
+Last Activity Description: All 3 Phase 1 plans executed; follow-up fixes for whole-drive search, scoped sort, and download speed are green (151 tests) and published as 0.2.0.90-debug. Device UAT (01-UAT.md) pending.
 
 Progress: [██████████] 3/3 Phase 1 (v0.3.0) plans executed
 
