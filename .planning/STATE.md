@@ -8,7 +8,7 @@ status: planning
 stopped_at: Milestone v0.2.0 completed and archived; v0.3.0 planning next
 last_updated: "2026-12-12T05:39:19Z"
 last_activity: 2026-12-12
-last_activity_desc: Milestone v0.2.0 completed and archived to .planning/milestones/v0.2.0-*; v0.3.0 roadmap seeded.
+last_activity_desc: Phase 1 (v0.3.0) planned: FolderQuery repositories, discovery UI, and Settings screen over three waves.
 state_head: 2b9767c8207f5bfd0d9700466f67034f80f947cc
 progress:
   total_phases: 3
@@ -33,8 +33,8 @@ Phase: 01 (v0.3.0 — Search, Sort, Filters & File Details)
 Plan: 0 of 3
 Total Plans in Phase: 3 (TBD in ROADMAP)
 Status: Planning
-Last activity: 2026-12-12 — Milestone v0.2.0 completed and archived
-Last Activity Description: v0.2.0 shipped (setup → auth → browse → download for 1.8.3 + 2.0.14+; legacy device E2E passed on 0.2.0.70-debug). Remaining device checks deferred to GitHub issues. v0.3.0 roadmap/requirements seeded; next is planning Phase 1.
+Last activity: 2026-12-12 — Phase 1 (v0.3.0) planned (discuss + research + 3 plans)
+Last Activity Description: Phase 1 planned: FolderQuery on both families, discovery UI (search/sort/chips/details), and Settings screen. Next: execute Phase 1.
 
 Progress: [----------] 0/3 Phase 1 (v0.3.0) plans executed
 
@@ -100,5 +100,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-12T05:39:19Z
-Stopped at: Milestone v0.2.0 completed and archived; next: plan v0.3.0 Phase 1
-Resume file: .planning/ROADMAP.md (v0.3.0 Phase 1)
+Stopped at: Phase 1 (v0.3.0) planned; next: /gsd-execute-phase 1
+Resume file: .planning/phases/01-search-sort-filters-file-details/01-01-PLAN.md

@@ -4,9 +4,9 @@
   "milestone": "v0.3.0 — Browsing Polish & File Mutations",
   "phases": [],
   "next": {
-    "command": "/gsd-plan-phase 1",
-    "label": "Plan v0.3.0 Phase 1 (Search, Sort, Filters & File Details)",
-    "reason": "Milestone v0.2.0 is complete and archived under .planning/milestones/v0.2.0-*. v0.3.0 roadmap and requirements are seeded; plan Phase 1 next."
+    "command": "/gsd-execute-phase 1",
+    "label": "Execute v0.3.0 Phase 1: Search, Sort, Filters & File Details",
+    "reason": "Phase 1 is planned in 3 waves (01-01 query repositories + SettingsStore, 01-02 discovery UI, 01-03 settings + E2E) with owner-confirmed scope (current-folder search, Name/Date/Size sort, category chips, details in action sheet, minimal settings)."
   },
   "updated_at": "2026-12-12T05:39:19Z"
 }

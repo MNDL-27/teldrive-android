@@ -17,12 +17,12 @@ v0.2.0 (MVP-0: setup → auth → browse → download on Teldrive 1.8.3 and 2.0.
 **Success Criteria**:
   1. MockWebServer tests confirm search/sort/filter parameters reach both family APIs correctly and results replace (never append-duplicate) the current listing.
   2. On device, search narrows a folder, sort changes order predictably on both families, category chips filter, and the details sheet shows correct metadata for a file and a folder.
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 01-01: Repository search/sort/filter support for both families (parameter mapping, cancellation of stale queries)
-- [ ] 01-02: FilesScreen search/sort/filter UI + details bottom sheet
-- [ ] 01-03: Settings screen (server version/route, theme toggle, cache clear, sign-out entry)
+- [ ] 01-01-PLAN.md — FolderQuery domain type, Modern + Legacy search/sort/filter repository support (incl. legacy parentId=nil root find), and persisted SettingsStore
+- [ ] 01-02-PLAN.md — FilesViewModel query state machine, FilesScreen search/sort/chips UI, and details block in the action sheet
+- [ ] 01-03-PLAN.md — Settings screen + route + MainActivity theme wiring, full gate, 01-VERIFICATION.md, and 01-UAT.md
 
 ### Phase 2: File Mutations
 
