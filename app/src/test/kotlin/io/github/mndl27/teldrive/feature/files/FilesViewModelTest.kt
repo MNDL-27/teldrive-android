@@ -608,6 +608,7 @@ class FilesViewModelTest {
             vm.awaitState { it.entries.size == 2 }
             checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
 
+            vm.onSearchScopeChanged(SearchScope.ThisFolder)
             server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
             vm.onSearchChanged("abc")
             vm.awaitState { it.query.search == "abc" && !it.isLoading }
