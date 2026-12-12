@@ -10,6 +10,7 @@ import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -170,7 +171,7 @@ class LegacyFileRepositoryTest {
         MockWebServer().use { server ->
             val generation = saveServer(server)
             val repository = repository()
-            val query = FolderQuery(search = "abc")
+            val query = FolderQuery(search = "abc", scope = SearchScope.ThisFolder)
 
             server.enqueue(
                 MockResponse(
@@ -200,6 +201,35 @@ class LegacyFileRepositoryTest {
     }
 
     @Test
+    fun wholeDriveSearchUsesDeepSearchWithoutFolderNarrowing() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+            val query = FolderQuery(search = "abc", scope = SearchScope.WholeDrive)
+
+            server.enqueue(
+                MockResponse(
+                    body =
+                        """{"items":[{"id":"folder-9","name":"abc folder","type":"folder"}],""" +
+                            """"meta":{"count":1,"totalPages":1,"currentPage":1}}""",
+                ),
+            )
+            val result = repository.listFolder("folder-1", null, query, generation)
+            val page = (result as AuthResult.Success).value
+            assertEquals(1, page.entries.size)
+            assertEquals("abc folder", page.entries[0].name)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", request.url.queryParameter("operation"))
+            assertEquals("true", request.url.queryParameter("deepSearch"))
+            assertEquals("/", request.url.queryParameter("path"))
+            assertEquals("abc", request.url.queryParameter("query"))
+            assertNull(request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("searchType"))
+        }
+    }
+
+    @Test
     fun nestedSearchSendsParentIdRepeatedCategoriesAndSortOrder() = runBlocking {
         MockWebServer().use { server ->
             val generation = saveServer(server)
@@ -209,6 +239,7 @@ class LegacyFileRepositoryTest {
                     categories = setOf(DriveCategory.Image, DriveCategory.Video),
                     sortField = SortField.Size,
                     ascending = false,
+                    scope = SearchScope.ThisFolder,
                 )
 
             server.enqueue(

@@ -10,6 +10,7 @@ import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
 import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
 import io.github.mndl27.teldrive.data.remote.ModernAuthManualApi
 import io.github.mndl27.teldrive.data.remote.forProfile
@@ -68,13 +69,17 @@ class ModernFileRepository(
             val category =
                 if (query.isDefault || query.categories.isEmpty()) null
                 else query.categories.toCsvParams()
+            // A non-blank whole-drive search must not be narrowed to the open folder;
+            // sort/category-only queries retain the open-folder scope.
+            val wholeDriveSearch =
+                query.search.isNotBlank() && query.scope == SearchScope.WholeDrive
             val response =
                 api<FilesApi>(profileGeneration)
                     .listFiles(
                         cursor = pageToken?.takeIf { it.isNotBlank() },
                         limit = PAGE_LIMIT,
-                        scope = FileListScope.FOLDER,
-                        parentId = folderId,
+                        scope = if (wholeDriveSearch) FileListScope.DRIVE else FileListScope.FOLDER,
+                        parentId = if (wholeDriveSearch) null else folderId,
                         search = search,
                         sort = sort,
                         order = order,

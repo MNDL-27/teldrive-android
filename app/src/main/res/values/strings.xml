@@ -163,7 +163,9 @@
     <string name="files_folder_kind">Folder</string>
     <string name="files_file_kind">File</string>
     <string name="files_encrypted_badge">Encrypted</string>
-    <string name="files_search_hint">Search in this folder</string>
+    <string name="files_search_hint">Search files and folders</string>
+    <string name="files_search_scope_folder">This folder</string>
+    <string name="files_search_scope_drive">Whole drive</string>
     <string name="files_sort_label">Sort</string>
     <string name="files_sort_current">%1$s: %2$s %3$s</string>
     <string name="files_sort_name">Name</string>

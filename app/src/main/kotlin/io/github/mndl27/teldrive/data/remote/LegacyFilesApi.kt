@@ -30,6 +30,7 @@ internal interface LegacyFilesApi {
         @Query("status") status: String = "active",
         @Query("path") path: String?,
         @Query("parentId") parentId: String?,
+        @Query("deepSearch") deepSearch: Boolean?,
         @Query("query") query: String?,
         @Query("category") category: List<String>?,
         @Query("page") page: Int,

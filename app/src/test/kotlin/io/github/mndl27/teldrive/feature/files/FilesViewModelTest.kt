@@ -13,6 +13,7 @@ import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
+import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
@@ -182,6 +183,75 @@ class FilesViewModelTest {
             vm.refresh()
             val refreshed = vm.awaitState { it.entries.map { e -> e.id } == listOf("file-9") }
             assertEquals("fresh.txt", refreshed.entries[0].name)
+        }
+    }
+
+    @Test
+    fun changingSortKeepsTheCurrentFolderAndItsBreadcrumbs() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.start()
+            val root = vm.awaitState {
+                it.entries.map { e -> e.id } == listOf("folder-1", "file-1", "file-2")
+            }
+
+            server.enqueue(MockResponse(body = FOLDER_BODY))
+            vm.openFolder(root.entries.first { it.id == "folder-1" })
+            vm.awaitState {
+                it.breadcrumbs.size == 2 && it.entries.map { e -> e.id } == listOf("child-1")
+            }
+
+            server.enqueue(MockResponse(body = FOLDER_BODY))
+            vm.onSortChanged(SortField.Size, false)
+            val sorted = vm.awaitState {
+                it.query.sortField == SortField.Size &&
+                    !it.query.ascending &&
+                    it.entries.map { e -> e.id } == listOf("child-1")
+            }
+            assertEquals(2, sorted.breadcrumbs.size)
+            assertEquals("Docs", sorted.breadcrumbs[1].name)
+
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            val sortRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder-1", sortRequest.url.queryParameter("parentId"))
+            assertEquals("size", sortRequest.url.queryParameter("sort"))
+            assertEquals("desc", sortRequest.url.queryParameter("order"))
+        }
+    }
+
+    @Test
+    fun searchScopeToggleSelectsWholeDriveWithoutResettingTheFolder() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            vm.onSearchScopeChanged(SearchScope.ThisFolder)
+            assertEquals(SearchScope.ThisFolder, vm.uiState.value.query.scope)
+            assertEquals(0, server.requestCount)
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.onSearchChanged("abc")
+            val searched = vm.awaitState {
+                it.query.search == "abc" && !it.isLoading && it.entries.size == 3
+            }
+            assertEquals(SearchScope.ThisFolder, searched.query.scope)
+            val folderRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder", folderRequest.url.queryParameter("scope"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.onSearchScopeChanged(SearchScope.WholeDrive)
+            val drive = vm.awaitState {
+                it.query.scope == SearchScope.WholeDrive && !it.isLoading && it.entries.size == 3
+            }
+            assertEquals(1, drive.breadcrumbs.size)
+            val driveRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("drive", driveRequest.url.queryParameter("scope"))
         }
     }
 

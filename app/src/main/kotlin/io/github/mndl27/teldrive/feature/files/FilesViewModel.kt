@@ -17,6 +17,7 @@ import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
 import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
 import io.github.mndl27.teldrive.data.repository.FileRepository
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
@@ -58,6 +59,7 @@ internal sealed interface DownloadUiState {
         override val entryId: String,
         val bytesCopied: Long,
         val totalBytes: Long?,
+        val bytesPerSecond: Long? = null,
     ) : DownloadUiState
 
     data class NeedsPermission(
@@ -162,6 +164,15 @@ internal class FilesViewModel(
                 if (generation != queryGeneration) return@launch
                 loadCurrentPage(append = false, isRefresh = false)
             }
+    }
+
+    /** Changes whether a non-blank text search covers this folder or the whole drive. */
+    fun onSearchScopeChanged(scope: SearchScope) {
+        if (state.value.query.search.isBlank()) {
+            state.update { it.copy(query = it.query.copy(scope = scope)) }
+            return
+        }
+        applyQueryChange { it.copy(scope = scope) }
     }
 
     /** Restarts the listing at page 1 with the chosen sort field and direction. */
@@ -350,6 +361,7 @@ internal class FilesViewModel(
                                             entry.id,
                                             progress.bytesCopied,
                                             progress.totalBytes,
+                                            progress.bytesPerSecond,
                                         ),
                                 )
                             } else {

@@ -10,6 +10,7 @@ import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
 import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
 import io.github.mndl27.teldrive.data.remote.LegacyFileEntry
 import io.github.mndl27.teldrive.data.remote.LegacyFilesApi
@@ -61,12 +62,25 @@ class LegacyFileRepository(
             val searchText = query.search.takeIf { it.isNotBlank() }
             val categories = query.categories.takeIf { it.isNotEmpty() }?.map(DriveCategory::wire)
             val page = pageToken?.toIntOrNull()?.takeIf { it >= 1 } ?: 1
+            // Whole-drive text search uses the server's recursive CTE: deepSearch=true
+            // with path=/ includes the entire drive, folders included. Sort/category-only
+            // changes deliberately stay in the current folder and never trigger this scope.
+            val wholeDriveSearch =
+                query.search.isNotBlank() && query.scope == SearchScope.WholeDrive
             val response =
                 api<LegacyFilesApi>(profileGeneration)
                     .listFiles(
                         operation = if (searching) FIND_OPERATION else LIST_OPERATION,
-                        path = ROOT_PATH.takeIf { !searching && folderId == null },
-                        parentId = if (searching && folderId == null) ROOT_PARENT_ID else folderId,
+                        path =
+                            if (wholeDriveSearch || (!searching && folderId == null)) ROOT_PATH
+                            else null,
+                        deepSearch = if (wholeDriveSearch) true else null,
+                        parentId =
+                            when {
+                                wholeDriveSearch -> null
+                                searching && folderId == null -> ROOT_PARENT_ID
+                                else -> folderId
+                            },
                         query = searchText,
                         category = categories,
                         page = page,

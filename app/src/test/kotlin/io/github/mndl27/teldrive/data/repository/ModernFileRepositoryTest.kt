@@ -8,6 +8,7 @@ import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -136,6 +137,7 @@ class ModernFileRepositoryTest {
                     sortField = SortField.UpdatedAt,
                     ascending = false,
                     categories = setOf(DriveCategory.Image, DriveCategory.Video),
+                    scope = SearchScope.ThisFolder,
                 )
             val result =
                 repository.listFolder(null, null, query = query, profileGeneration = generation)
@@ -170,9 +172,33 @@ class ModernFileRepositoryTest {
             assertTrue(result is AuthResult.Success)
             val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("report", request.url.queryParameter("search"))
+            assertEquals("drive", request.url.queryParameter("scope"))
             assertEquals("name", request.url.queryParameter("sort"))
             assertEquals("asc", request.url.queryParameter("order"))
             assertNull(request.url.queryParameter("category"))
+        }
+    }
+
+    @Test
+    fun wholeDriveSearchUsesDriveScopeWithoutParentNarrowing() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            val result =
+                repository.listFolder(
+                    "folder-id",
+                    null,
+                    query = FolderQuery(search = "report", scope = SearchScope.WholeDrive),
+                    profileGeneration = generation,
+                )
+            assertTrue(result is AuthResult.Success)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("drive", request.url.queryParameter("scope"))
+            assertEquals("report", request.url.queryParameter("search"))
+            assertNull(request.url.queryParameter("parentId"))
         }
     }
 
@@ -187,6 +213,7 @@ class ModernFileRepositoryTest {
                     sortField = SortField.Size,
                     ascending = false,
                     categories = setOf(DriveCategory.Image, DriveCategory.Video),
+                    scope = SearchScope.ThisFolder,
                 )
 
             server.enqueue(MockResponse(body = PAGE1_BODY))

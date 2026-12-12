@@ -13,6 +13,12 @@ enum class SortField {
     Size,
 }
 
+/** Whether a text search covers direct children of the open folder or the whole drive. */
+enum class SearchScope {
+    ThisFolder,
+    WholeDrive,
+}
+
 /**
  * Category filter for a folder listing.
  *
@@ -68,6 +74,8 @@ data class FolderQuery(
     val sortField: SortField = SortField.Name,
     val ascending: Boolean = true,
     val categories: Set<DriveCategory> = emptySet(),
+    /** Only meaningful when [search] is non-blank; blank searches keep the open folder. */
+    val scope: SearchScope = SearchScope.WholeDrive,
 ) {
     /** True when this query requests the plain, unmodified folder listing. */
     val isDefault: Boolean

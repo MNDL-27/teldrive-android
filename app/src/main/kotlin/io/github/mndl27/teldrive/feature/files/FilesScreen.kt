@@ -81,6 +81,7 @@ import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
 import java.text.DateFormat
 import java.util.Date
@@ -165,6 +166,10 @@ internal fun FilesScreen(
             Spacer(Modifier.height(8.dp))
             SearchField(query = uiState.query, onSearchChanged = model::onSearchChanged)
             Spacer(Modifier.height(8.dp))
+            SearchScopeControl(
+                scope = uiState.query.scope,
+                onScopeChanged = model::onSearchScopeChanged,
+            )
             SortControl(query = uiState.query, onSortChanged = model::onSortChanged)
             CategoryFilterRow(
                 selected = uiState.query.categories,
@@ -401,6 +406,32 @@ private fun SearchField(query: FolderQuery, onSearchChanged: (String) -> Unit) {
     )
 }
 
+/** Chooses whether text search covers this folder's direct children or the whole drive. */
+@Composable
+private fun SearchScopeControl(
+    scope: SearchScope,
+    onScopeChanged: (SearchScope) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchScope.entries.forEach { option ->
+            val label =
+                stringResource(
+                    if (option == SearchScope.ThisFolder) R.string.files_search_scope_folder
+                    else R.string.files_search_scope_drive,
+                )
+            FilterChip(
+                selected = scope == option,
+                onClick = { onScopeChanged(option) },
+                label = { Text(label) },
+                modifier =
+                    Modifier.defaultMinSize(minHeight = 48.dp).semantics {
+                        contentDescription = label
+                    },
+            )
+        }
+    }
+}
+
 /**
  * The sort control of the current folder (`01-UI-SPEC.md`).
  *
@@ -626,16 +657,26 @@ private fun EntryRow(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
+                    val percentText =
                         stringResource(
                             R.string.files_downloading_percent,
                             (running.bytesCopied * 100 / running.totalBytes).toInt(),
-                        ),
+                        )
+                    val speed = running.bytesPerSecond?.let { formatSize(it) + "/s" }
+                    Text(
+                        if (speed == null) percentText else "$percentText · $speed",
                         color = colors.onSurfaceVariant,
                         style = type.bodySmall,
                     )
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    running.bytesPerSecond?.let { speed ->
+                        Text(
+                            formatSize(speed) + "/s",
+                            color = colors.onSurfaceVariant,
+                            style = type.bodySmall,
+                        )
+                    }
                 }
             }
             val failed = download as? DownloadUiState.Failed
@@ -730,15 +771,21 @@ private fun FileActionSheet(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
+                    val percentText =
                         stringResource(
                             R.string.files_downloading_percent,
                             (download.bytesCopied * 100 / download.totalBytes).toInt(),
-                        ),
+                        )
+                    val speed = download.bytesPerSecond?.let { formatSize(it) + "/s" }
+                    Text(
+                        if (speed == null) percentText else "$percentText · $speed",
                         style = type.bodyMedium,
                     )
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    download.bytesPerSecond?.let { speed ->
+                        Text(formatSize(speed) + "/s", style = type.bodyMedium)
+                    }
                 }
                 TextButton(onClick = onCancel, modifier = actionSize) {
                     Text(stringResource(R.string.files_cancel_download))
