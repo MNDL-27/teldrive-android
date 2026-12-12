@@ -581,7 +581,8 @@ class FilesViewModelTest {
             vm.awaitState { it.query.categories == setOf(DriveCategory.Image) }
             val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("find", request.url.queryParameter("operation"))
-            assertEquals("nil", request.url.queryParameter("parentId"))
+            assertEquals("/", request.url.queryParameter("path"))
+            assertNull(request.url.queryParameter("parentId"))
             // The Legacy API repeats the `category` key instead of joining the values.
             assertEquals(listOf("image"), request.url.queryParameterValues("category"))
         }
