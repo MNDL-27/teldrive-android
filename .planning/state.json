@@ -1,12 +1,12 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.2.0 — MVP-0 Vertical Slice",
+  "milestone": "v0.3.0 — Browsing Polish & File Mutations",
   "phases": [],
   "next": {
-    "command": "/gsd-complete-milestone",
-    "label": "Complete milestone v0.2.0",
-    "reason": "All phases through Phase 4 are closed. Phase 4 legacy device E2E passed on 0.2.0.70-debug; Modern-server, API 26-28, and layout device checks were deferred by maintainer decision (documented in 04-UAT.md) and will be tracked as GitHub issues if encountered."
+    "command": "/gsd-plan-phase 1",
+    "label": "Plan v0.3.0 Phase 1 (Search, Sort, Filters & File Details)",
+    "reason": "Milestone v0.2.0 is complete and archived under .planning/milestones/v0.2.0-*. v0.3.0 roadmap and requirements are seeded; plan Phase 1 next."
   },
-  "updated_at": "2026-12-11T20:01:32Z"
+  "updated_at": "2026-12-12T05:39:19Z"
 }

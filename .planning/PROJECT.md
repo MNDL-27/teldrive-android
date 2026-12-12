@@ -14,20 +14,22 @@ Secure, reliable, self-hosted Teldrive access from Android — set up once, brow
 
 ### Validated
 
-(None yet — ship to validate)
+Shipped in v0.2.0 (MVP-0 Vertical Slice, completed 2026-12-12; archived in `.planning/milestones/v0.2.0-*`):
+
+- Configure a Teldrive 1.8.3 or 2.0.14+ server with URL normalization and automatic API selection (`GET /health/live` probe, legacy `/api/version` fallback).
+- Authenticate via Telegram QR (Modern HTTP polling / Legacy WebSocket), same-device phone-code sign-in, or directly with `X-Api-Key` or Bearer JWT (Modern).
+- Store server profiles in DataStore and credentials in a Tink-encrypted vault keyed by `profileId`; recover from `401` by clearing only the affected profile credential and returning to sign-in.
+- Browse root and nested folders on both families with breadcrumbs/back, cursor/page pagination, and pull-to-refresh; download files to Android Downloads (MediaStore on API 29+, legacy fallback on API 26–28) and open/share them.
+- Keep the session across app restarts; support sign-out and change-server flows.
+- Device-verified on a live 1.8.3 server (setup, phone-code sign-in, browsing, downloads, session verify). Modern-server device checks remain deferred — see `.planning/milestones/v0.2.0-phases/` UAT records.
 
 ### Active
 
-See `.planning/REQUIREMENTS.md` for the full v0.2.0 requirement set. The MVP-0 scope is:
+See `.planning/REQUIREMENTS.md` for the full v0.3.0 requirement set. The v0.3.0 scope is:
 
-- Configure a Teldrive 1.8.3 or 2.0.14+ server with URL normalization and automatic API selection. Probe the modern health endpoint first and check the legacy version endpoint when the health route returns 404.
-- Authenticate via HTTP QR start and polling with a Telegram deep link, or directly with `X-Api-Key` or Bearer JWT.
-- Sign in via the legacy Teldrive WebSocket QR flow and browse and download using the 1.8.3 API.
-- Store server profiles in DataStore and credentials in a Tink-encrypted vault keyed by `profileId`.
-- Recover from `401` by clearing only the affected profile credential and returning to sign-in.
-- Browse root and nested folders with breadcrumbs/back, opaque cursor pagination, and pull-to-refresh.
-- Download files to Android Downloads and open/share them via `FileProvider`.
-- Keep the session across app restarts; support sign-out and change-server flows.
+- Search, sort, and category filtering in the shipped file browser, plus a file details sheet and settings screen.
+- File mutations: create folder, rename, move, and delete with confirmation, on both API families.
+- Coil 3 authenticated thumbnails and full-screen image preview with URL-independent cache keys.
 
 ### Out of Scope
 
@@ -62,14 +64,14 @@ See `.planning/REQUIREMENTS.md` for the full v0.2.0 requirement set. The MVP-0 s
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Support Teldrive 1.8.3 and 2.0.14+ | The user needs the existing 1.8.3 server. The API families differ in setup, sign-in, and file operations. | Setup in Phase 02.1, sign-in in Phase 3, browsing and downloads in Phase 4 |
-| Greenfield rewrite, prototype as reference only | Existing state/WS/storage patterns are known-bad and would slow the MVP | — Pending |
-| Single `:app` module with package boundaries | Avoids multi-module overhead while keeping `feature → data → core` isolation | — Pending |
-| OpenAPI-generated Retrofit client + DTO mappers | Keeps the app aligned with upstream releases and isolates breaking changes to `data/` | — Pending |
-| DataStore + Tink AEAD for secrets | Replaces deprecated `EncryptedSharedPreferences` and supports per-profile keying | — Pending |
-| Navigation 3 with `SessionState`-driven backstack | Makes auth/onboarding transitions explicit and testable | — Pending |
-| Store `profileId="default"` from Day 1 | Future multi-profile support activates without a storage migration | — Pending |
-| Defer multi-profile, LAN/remote failover, TOFU, proxy headers, and background uploads | Protects the four-day MVP-0 target; these are high-risk, high-effort features | — Pending |
-| Verify dependency matrix against official sources before Day 1 coding | The plan's pins are specific and must not be trusted blindly | — Pending |
+| Greenfield rewrite, prototype as reference only | Existing state/WS/storage patterns are known-bad and would slow the MVP | Validated in v0.2.0 (Phases 1–4 shipped) |
+| Single `:app` module with package boundaries | Avoids multi-module overhead while keeping `feature → data → core` isolation | Validated in v0.2.0 |
+| OpenAPI-generated Retrofit client + DTO mappers | Keeps the app aligned with upstream releases and isolates breaking changes to `data/` | Validated in v0.2.0 (ARCH-01/ARCH-03 guard-enforced) |
+| DataStore + Tink AEAD for secrets | Replaces deprecated `EncryptedSharedPreferences` and supports per-profile keying | Validated in v0.2.0 |
+| Navigation 3 with `SessionState`-driven backstack | Makes auth/onboarding transitions explicit and testable | Validated in v0.2.0 |
+| Store `profileId="default"` from Day 1 | Future multi-profile support activates without a storage migration | Validated in v0.2.0 (multi-profile still deferred to v0.5.0) |
+| Defer multi-profile, LAN/remote failover, TOFU, proxy headers, and background uploads | Protects the four-day MVP-0 target; these are high-risk, high-effort features | Deferred beyond v0.2.0 by design (v0.4.0/v0.5.0) |
+| Verify dependency matrix against official sources before Day 1 coding | The plan's pins are specific and must not be trusted blindly | Validated in Phase 1 (01-CONTEXT D-01..D-17) |
 
 ## Evolution
 
@@ -89,4 +91,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated 2026-12-07 to add support for Teldrive 1.8.3.*
+*Last updated 2026-12-12 at v0.2.0 milestone completion (MVP-0 shipped and archived; v0.3.0 active).*
