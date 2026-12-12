@@ -263,7 +263,7 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                                     container.legacyAuthRepository,
                                     sessionManager,
                                     container.dispatchers,
-                                    clearDownloadRecords = {
+                                    clearDownloadRecordsAction = {
                                         filesViewModels[settings.profile.profileId]
                                             ?.clearDownloadRecords()
                                     },

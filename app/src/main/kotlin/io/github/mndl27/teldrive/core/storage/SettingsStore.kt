@@ -5,7 +5,7 @@ import androidx.datastore.core.FileStorage
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import java.io.File
-import kotlinx.coroutines.CoroutineContext
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
