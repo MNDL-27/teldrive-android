@@ -588,6 +588,37 @@ class FilesViewModelTest {
         }
     }
 
+    @Test
+    fun legacyRootTextSearchUsesParentIdLearnedFromTheListing() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile =
+                ServerProfile(
+                    baseUrl = server.url("/").toString(),
+                    updatedAtEpochMs = 1,
+                    apiFamily = ServerApiFamily.Legacy183,
+                )
+            val vm =
+                signedIn(
+                    profile,
+                    Credential.LegacySessionCookie("session", server.url("/").originKey()),
+                )
+            server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
+            vm.start()
+            vm.awaitState { it.entries.size == 2 }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
+            vm.onSearchChanged("abc")
+            vm.awaitState { it.query.search == "abc" && !it.isLoading }
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", request.url.queryParameter("operation"))
+            assertEquals("root-folder-id", request.url.queryParameter("parentId"))
+            assertEquals("abc", request.url.queryParameter("query"))
+            assertNull(request.url.queryParameter("path"))
+        }
+    }
+
     // ── Downloads ──────────────────────────────────────────────────────────────
 
     @Test
@@ -854,6 +885,13 @@ class FilesViewModelTest {
                 """"encrypted":false,"updatedAt":"2026-12-04T00:00:00Z"},""" +
                 """{"id":"file-2","name":"a.txt","type":"file","mimeType":"text/plain",""" +
                 """"size":42,"encrypted":false,"updatedAt":"2026-12-04T05:06:07Z"}],""" +
+                """"meta":{"count":2,"totalPages":1,"currentPage":1}}"""
+        const val LEGACY_ROOT_WITH_PARENT_BODY =
+            """{"items":[{"id":"folder-1","parentId":"root-folder-id","name":"Docs","type":"folder",""" +
+                """"mimeType":"","encrypted":false,"updatedAt":"2026-12-04T00:00:00Z"},""" +
+                """{"id":"file-2","parentId":"root-folder-id","name":"a.txt","type":"file",""" +
+                """"mimeType":"text/plain","size":42,"encrypted":false,""" +
+                """"updatedAt":"2026-12-04T05:06:07Z"}],""" +
                 """"meta":{"count":2,"totalPages":1,"currentPage":1}}"""
         const val LEGACY_FOLDER_BODY =
             """{"items":[{"id":"child-1","parentId":"folder-1","name":"child.txt","type":"file",""" +

@@ -11,7 +11,7 @@
 Phase 1 is an additive change on the verified Phase 4 browsing stack:
 
 - **Modern search** = `search=<text>` query param on the existing `GET /v1/files` call (keep `scope=folder`, `parentId`, `limit`, cursor). Sort = `sort`/`order`; filter = `category` (array). All three ride the same endpoint, so cursor pagination continues to work with the query held constant across pages.
-- **Legacy search** = `operation=find` + `query=<text>` on `GET /api/files`, with folder scoping via `parentId=<id>` — and crucially **`parentId=nil` at the drive root**, because `path=/` resolves a folder literally named "root" (Pitfall 1). Legacy text search matches on a cleaned name (`teldrive.clean_name(name) &@~ clean_name(?)`); regex mode (`searchType=regex`) exists but stays out of scope in this phase.
+- **Legacy search** = `operation=find` + `query=<text>` on `GET /api/files`. Whole-drive text search uses `deepSearch=true&path=/` with no `parentId`, covering folders and files across descendants. Direct-child text search in an open folder uses `parentId=<folderId>`; at root it uses the root folder id learned from listing rows' `parentId` (with `nil` only as a fallback). Root sort/category-only changes instead keep `path=/` with no `parentId` so the original root listing is preserved. Legacy text search matches on a cleaned name (`teldrive.clean_name(name) &@~ clean_name(?)`); regex mode (`searchType=regex`) exists but stays out of scope in this phase.
 - **Category filter** is an OR-union on both families (`category=image&category=video`…). Legacy treats a special `folder` pseudo-category as `type='folder'`; we deliberately do not expose it (kind badges already cover folders).
 - **Sort** is `sort=name|updatedAt|size` + `order=asc|desc` on both families (Modern enum is `FileSort`, Legacy `FileQuerySort`). No folders-first (Phase 4 decision stands — approximate across pages).
 - **Details** render from fields already on `DriveEntry` (no extra fetch). Legacy list responses omit `channelId`/`path`, so no channel row this phase.
@@ -77,7 +77,7 @@ FilesScreen ─ search text / sort / chips ─▶ FilesViewModel.FolderQuery
 
 When `query.search.isNotBlank()` or filters present: `operation=find`, `query=<text>` (only when non-blank), `parentId = folderId ?: "nil"`, `sort`, `order`, `category`. When query is empty (default state): `operation=list`, root `path=/` (Phase 4 behavior), nested `parentId=<id>`.
 
-- `parentId=nil` → `parent_id is NULL` (root) — find only; list path treats `parentId` literally, which is why bare `path=/` is wrong for find-root (Pitfall 1).
+- `parentId=nil` → `parent_id is NULL`, i.e. the literal root row only. That is correct only as a fallback for direct-child root text search, not for root sort/category: sort/category must keep `path=/` so the root folder's children remain listed. Whole-drive search omits `parentId` and uses `deepSearch=true&path=/` (Pitfall 1).
 - Text search is `teldrive.clean_name(name) &@~ teldrive.clean_name(?)` (case/spacing-insensitive match).
 - Category chips union via OR (`category=? OR category=?`), `folder` pseudo-category maps to `type='folder'` (not exposed).
 
@@ -95,8 +95,8 @@ Reads `DriveEntry` fields only: `name`, `kind`, `sizeBytes` (exact bytes formatt
 
 ## Pitfalls
 
-### Pitfall 1: Legacy root find uses `parentId=nil`, not `path=/`
-`resolvePathID("/")` targets a folder named "root"; find operations must send `parentId=nil` to mean drive root. Wrong param = empty results (not an error). Covered by a MockWebServer assertion in `LegacyFileRepositoryTest` (root find request shows `parentId=nil` and no `path=/`).
+### Pitfall 1: Legacy root find has different parameters for text search vs sort/category
+`parentId=nil` matches only the literal root row, so using it for root sort/category replaces the root listing with that single row. Root sort/category-only changes must keep `path=/` with no `parentId`. Root direct-child text search instead uses the root folder id learned from listing rows' `parentId` (fallback `nil`), and whole-drive text search uses `deepSearch=true&path=/` with no `parentId`. Covered by `rootSortUsesPathInsteadOfNilToPreserveTheRootListing`, `rootSearchSendsFindWithNilParentIdAndNeverPath`, and `legacyRootTextSearchUsesParentIdLearnedFromTheListing`.
 
 ### Pitfall 2: Search state must not append or resurrect stale results
 Debounced text creates a new query each keystroke; only generation-checked results land (the existing load-generation counter handles this). Pagination must carry the same `FolderQuery` across pages or results would mix filtered and unfiltered pages. Covered by VM tests (query captured per request, stale generation dropped).
@@ -141,7 +141,7 @@ Manual-only: search/sort/filter UX on a live server with enough files to paginat
 ## Open Questions
 
 ### Resolved
-1. Legacy root find representation → `parentId=nil` (verified; Pitfall 1 test added).
+1. Legacy root find representation → query-type specific: sort/category `path=/` with no `parentId`; root text search uses the learned root folder id (fallback `nil`); whole-drive uses `deepSearch=true&path=/` (verified by regression tests and the independent GLM review).
 2. Details needs extra fetch? → No, entry fields suffice; legacy channel info unavailable → no channel row this phase.
 3. Settings cache buttons? → None exist in this milestone; excluded per D-06.
 4. Folders-first sorting → stays off (Phase 4 decision stands).

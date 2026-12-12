@@ -132,6 +132,10 @@ internal class FilesViewModel(
     private var started = false
     private var lastFailureWasRefresh = false
     private var nextPageToken: String? = null
+    // The Legacy server identifies the root listing's children by this folder id.
+    // Learned from entries' parentId so root ThisFolder searches don't use the
+    // literal root row's `nil` parent (which returns no matches for real text).
+    private var rootFolderId: String? = null
     private var loadGeneration = 0
     private var queryGeneration = 0
     private var downloadJob: Job? = null
@@ -415,6 +419,17 @@ internal class FilesViewModel(
         val folderId = current.breadcrumbs.lastOrNull()?.id
         val token = if (append) nextPageToken else null
         val query = current.query
+        val effectiveFolderId =
+            if (
+                profile.apiFamily == ServerApiFamily.Legacy183 &&
+                    folderId == null &&
+                    query.scope == SearchScope.ThisFolder &&
+                    query.search.isNotBlank()
+            ) {
+                rootFolderId
+            } else {
+                folderId
+            }
         val generation = ++loadGeneration
         state.update {
             when {
@@ -426,7 +441,7 @@ internal class FilesViewModel(
         viewModelScope.launch(dispatchers.main) {
             val result =
                 fileRepository.listFolder(
-                    folderId = folderId,
+                    folderId = effectiveFolderId,
                     pageToken = token,
                     query = query,
                     profileGeneration = snapshot.profileGeneration,
@@ -441,6 +456,12 @@ internal class FilesViewModel(
 
     private fun onPageLoaded(page: FilePage, append: Boolean) {
         lastFailureWasRefresh = false
+        if (state.value.breadcrumbs.size == 1) {
+            rootFolderId =
+                page.entries.firstNotNullOfOrNull { entry ->
+                    entry.parentId?.takeIf { it.isNotBlank() }
+                } ?: rootFolderId
+        }
         nextPageToken = page.nextPageToken
         state.update {
             val merged =

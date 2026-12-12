@@ -31,13 +31,14 @@ import retrofit2.Retrofit
  * File listing, search, and download streams for Teldrive 1.8.3 (`Legacy183`).
  *
  * The default [FolderQuery] browses page-based (`GET /api/files`): root is requested with `path=/`
- * and nested folders with `parentId=<id>` (`parentId=nil` is only honored by the find operation and
- * must never be sent for listing). A non-default query switches to `operation=find`, where the
- * drive root must be addressed as `parentId=nil` — a bare `path=/` would resolve a folder literally
- * named "root" — carrying the `query` text, mapped `sort`/`order`, and repeated `category` union
- * params. `searchType` is never sent, so the server defaults to text matching. Downloads stream
- * from `GET /api/files/{id}/{name}?download=1`; the scoped `access_token` cookie is attached
- * exclusively by the existing `AuthInterceptor`.
+ * and nested folders with `parentId=<id>`. Sort/category-only changes keep that same `path=/` root
+ * listing (`operation=find` with no `parentId`); using `parentId=nil` there would return the
+ * drive's literal root row instead. Direct-child root text search uses the root folder id learned
+ * from the listing's `parentId` values when available (or `nil` as a fallback), while whole-drive
+ * text search uses `operation=find&deepSearch=true&path=/` with no parent narrowing. `searchType`
+ * is never sent, so the server defaults to text matching. Downloads stream from `GET
+ * /api/files/{id}/{name}?download=1`; the scoped `access_token` cookie is attached exclusively by
+ * the existing `AuthInterceptor`.
  */
 class LegacyFileRepository(
     createAuthenticatedRetrofit: () -> Retrofit,
@@ -55,9 +56,9 @@ class LegacyFileRepository(
         profileGeneration: Long?,
     ): AuthResult<FilePage> =
         authenticatedCall({ AuthResult.Failure(it) }) {
-            // A non-default query switches to `operation=find`, where the drive root must be
-            // addressed as `parentId=nil` (`path=/` would resolve a folder literally named
-            // "root"); a default query keeps the plain browse request shape byte for byte.
+            // A non-default query switches to `operation=find`; sort/category-only changes
+            // retain the root `path=/` listing. `parentId=nil` is reserved for root text
+            // search when no root folder id was learned from the listing.
             val searching = !query.isDefault
             val searchText = query.search.takeIf { it.isNotBlank() }
             val categories = query.categories.takeIf { it.isNotEmpty() }?.map(DriveCategory::wire)

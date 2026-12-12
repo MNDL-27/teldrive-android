@@ -193,6 +193,7 @@ class LegacyFileRepositoryTest {
             assertEquals("nil", request.url.queryParameter("parentId"))
             assertNull(request.url.queryParameter("path"))
             assertNull(request.url.queryParameter("searchType"))
+            assertTrue(request.url.queryParameterValues("category").isEmpty())
             assertEquals("name", request.url.queryParameter("sort"))
             assertEquals("asc", request.url.queryParameter("order"))
             assertEquals("1", request.url.queryParameter("page"))

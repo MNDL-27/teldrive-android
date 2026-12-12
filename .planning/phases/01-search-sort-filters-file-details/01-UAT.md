@@ -9,7 +9,7 @@ source: [01-VERIFICATION.md]
 
 Use the signed GitHub prerelease whose commit includes this phase. Publishing requires a successful CI run on `main`. [GitHub prereleases](https://github.com/MNDL-27/teldrive-android/releases)
 
-Signed prerelease for this checklist: **`0.2.0.90-debug`** (target commit `01dc0cc` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.90-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.90-debug/app-debug.apk); branch evidence run 48999828915, main run 49000213799, 151 tests). Install over `0.2.0.85-debug` (same signing key).
+Signed prerelease for this checklist: **`0.2.0.97-debug`** (target commit `4179161` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.97-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.97-debug/app-debug.apk); main evidence run 49017559826, 153 tests). Install over `0.2.0.90-debug` (same signing key).
 
 **Retest note (2026-12-12):** this build addresses the reported failures: search now defaults to **Whole drive** with folders included (a **This folder** toggle is available for the original scope), sort/category changes stay in the current folder (regression-tested), and running downloads show average transfer speed next to progress.
 
