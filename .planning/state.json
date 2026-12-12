@@ -4,9 +4,9 @@
   "milestone": "v0.3.0 — Browsing Polish & File Mutations",
   "phases": [],
   "next": {
-    "command": "/gsd-execute-phase 1",
-    "label": "Execute v0.3.0 Phase 1: Search, Sort, Filters & File Details",
-    "reason": "Phase 1 is planned in 3 waves (01-01 query repositories + SettingsStore, 01-02 discovery UI, 01-03 settings + E2E) with owner-confirmed scope (current-folder search, Name/Date/Size sort, category chips, details in action sheet, minimal settings)."
+    "command": "/gsd-verify-work 1",
+    "label": "Run v0.3.0 Phase 1 device UAT",
+    "reason": "Phase 1 implementation is complete and automated-verified (147 JVM tests, lint clean) with signed prerelease 0.2.0.85-debug published. Device checks (Legacy discovery, details, settings, theme persistence, rotation) remain in 01-UAT.md; Modern checks are deferred (no server)."
   },
   "updated_at": "2026-12-12T05:39:19Z"
 }

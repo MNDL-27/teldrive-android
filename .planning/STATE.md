@@ -4,12 +4,12 @@ milestone: v0.3.0
 milestone_name: Browsing Polish & File Mutations
 current_phase: "01"
 current_phase_name: Search, Sort, Filters & File Details
-status: planning
-stopped_at: Milestone v0.2.0 completed and archived; v0.3.0 planning next
+status: verifying
+stopped_at: Phase 1 (v0.3.0) implemented and automated-verified; signed prerelease 0.2.0.85-debug published, device UAT pending
 last_updated: "2026-12-12T05:39:19Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 1 (v0.3.0) planned: FolderQuery repositories, discovery UI, and Settings screen over three waves.
-state_head: 2b9767c8207f5bfd0d9700466f67034f80f947cc
+last_activity_desc: Phase 1 executed (147 JVM tests green, lint 0 errors). Signed prerelease 0.2.0.85-debug published; 01-UAT device checks pending.
+state_head: cbdff7edfab6f768e82ee17f1033d82ab49444b6
 progress:
   total_phases: 3
   completed_phases: 0
@@ -25,18 +25,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** Phase 1 (v0.3.0) — Plan search, sort, filters & file details
+**Current focus:** Phase 1 (v0.3.0) — Verify search/sort/filter/details/settings on device (0.2.0.85-debug)
 
 ## Current Position
 
 Phase: 01 (v0.3.0 — Search, Sort, Filters & File Details)
-Plan: 0 of 3
-Total Plans in Phase: 3 (TBD in ROADMAP)
-Status: Planning
-Last activity: 2026-12-12 — Phase 1 (v0.3.0) planned (discuss + research + 3 plans)
-Last Activity Description: Phase 1 planned: FolderQuery on both families, discovery UI (search/sort/chips/details), and Settings screen. Next: execute Phase 1.
+Plan: 3 of 3
+Total Plans in Phase: 3
+Status: Verifying
+Last activity: 2026-12-12 — Phase 1 (v0.3.0) executed and automated-verified
+Last Activity Description: All 3 Phase 1 plans executed; 147 JVM tests green and signed prerelease 0.2.0.85-debug published. Device UAT (01-UAT.md) pending.
 
-Progress: [----------] 0/3 Phase 1 (v0.3.0) plans executed
+Progress: [██████████] 3/3 Phase 1 (v0.3.0) plans executed
 
 ## Performance Metrics
 
@@ -100,5 +100,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-12T05:39:19Z
-Stopped at: Phase 1 (v0.3.0) planned; next: /gsd-execute-phase 1
-Resume file: .planning/phases/01-search-sort-filters-file-details/01-01-PLAN.md
+Stopped at: Phase 1 (v0.3.0) implemented; next: /gsd-verify-work 1 (device UAT on 0.2.0.85-debug)
+Resume file: .planning/phases/01-search-sort-filters-file-details/01-UAT.md

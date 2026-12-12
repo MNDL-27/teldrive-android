@@ -9,7 +9,7 @@ source: [01-VERIFICATION.md]
 
 Use the signed GitHub prerelease whose commit includes this phase. Publishing requires a successful CI run on `main`. [GitHub prereleases](https://github.com/MNDL-27/teldrive-android/releases)
 
-Signed prerelease for this checklist: **pending publication at first writing** (recorded after `release.yml` publishes).
+Signed prerelease for this checklist: **`0.2.0.85-debug`** (target commit `cbdff7e` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.85-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.85-debug/app-debug.apk); branch evidence run 48957621561, main run 48958121320). Install over `0.2.0.70-debug` (same signing key).
 
 ## Current Test
 
