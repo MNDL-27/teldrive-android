@@ -225,6 +225,53 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun legacyChangingSortKeepsTheCurrentFolderAndItsBreadcrumbs() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile =
+                ServerProfile(
+                    baseUrl = server.url("/").toString(),
+                    updatedAtEpochMs = 1,
+                    apiFamily = ServerApiFamily.Legacy183,
+                )
+            val vm =
+                signedIn(
+                    profile,
+                    Credential.LegacySessionCookie("session", server.url("/").originKey()),
+                )
+
+            server.enqueue(MockResponse(body = LEGACY_PAGE_BODY))
+            vm.start()
+            val root = vm.awaitState {
+                it.entries.map { e -> e.id } == listOf("folder-1", "file-2")
+            }
+
+            server.enqueue(MockResponse(body = LEGACY_FOLDER_BODY))
+            vm.openFolder(root.entries.first { it.id == "folder-1" })
+            vm.awaitState {
+                it.breadcrumbs.size == 2 && it.entries.map { e -> e.id } == listOf("child-1")
+            }
+
+            server.enqueue(MockResponse(body = LEGACY_FOLDER_BODY))
+            vm.onSortChanged(SortField.Size, false)
+            val sorted = vm.awaitState {
+                it.query.sortField == SortField.Size &&
+                    !it.query.ascending &&
+                    it.entries.map { e -> e.id } == listOf("child-1")
+            }
+            assertEquals(2, sorted.breadcrumbs.size)
+            assertEquals("Docs", sorted.breadcrumbs[1].name)
+
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            val sortRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder-1", sortRequest.url.queryParameter("parentId"))
+            assertEquals("size", sortRequest.url.queryParameter("sort"))
+            assertEquals("desc", sortRequest.url.queryParameter("order"))
+        }
+    }
+
+    @Test
     fun searchScopeToggleSelectsWholeDriveWithoutResettingTheFolder() = runBlocking {
         MockWebServer().use { server ->
             server.start()
@@ -807,5 +854,10 @@ class FilesViewModelTest {
                 """{"id":"file-2","name":"a.txt","type":"file","mimeType":"text/plain",""" +
                 """"size":42,"encrypted":false,"updatedAt":"2026-12-04T05:06:07Z"}],""" +
                 """"meta":{"count":2,"totalPages":1,"currentPage":1}}"""
+        const val LEGACY_FOLDER_BODY =
+            """{"items":[{"id":"child-1","parentId":"folder-1","name":"child.txt","type":"file",""" +
+                """"mimeType":"text/plain","size":5,"encrypted":false,""" +
+                """"updatedAt":"2026-12-04T00:00:00Z"}],""" +
+                """"meta":{"count":1,"totalPages":1,"currentPage":1}}"""
     }
 }
