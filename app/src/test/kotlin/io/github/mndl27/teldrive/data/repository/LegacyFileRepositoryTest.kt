@@ -264,6 +264,32 @@ class LegacyFileRepositoryTest {
     }
 
     @Test
+    fun rootSortUsesPathInsteadOfNilToPreserveTheRootListing() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+            val query =
+                FolderQuery(
+                    sortField = SortField.UpdatedAt,
+                    ascending = false,
+                    scope = SearchScope.ThisFolder,
+                )
+
+            server.enqueue(MockResponse(body = ROOT_BODY))
+            val result = repository.listFolder(null, null, query, generation)
+            val page = (result as AuthResult.Success).value
+            assertEquals(2, page.entries.size)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", request.url.queryParameter("operation"))
+            assertEquals("/", request.url.queryParameter("path"))
+            assertNull(request.url.queryParameter("parentId"))
+            assertEquals("updatedAt", request.url.queryParameter("sort"))
+            assertEquals("desc", request.url.queryParameter("order"))
+        }
+    }
+
+    @Test
     fun defaultQueryKeepsPhase4ListShapeWithoutQueryOrCategory() = runBlocking {
         MockWebServer().use { server ->
             val generation = saveServer(server)

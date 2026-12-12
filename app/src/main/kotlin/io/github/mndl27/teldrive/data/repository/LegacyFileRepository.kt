@@ -67,13 +67,15 @@ class LegacyFileRepository(
             // changes deliberately stay in the current folder and never trigger this scope.
             val wholeDriveSearch =
                 query.search.isNotBlank() && query.scope == SearchScope.WholeDrive
+            // path=/ preserves the existing root listing for sort/category-only changes.
+            // parentId=nil is needed only for direct-child *text search* at root; using it
+            // for sort/category would return the drive's literal "root" entry instead.
+            val rootSearchUsesPath = folderId == null && searchText == null
             val response =
                 api<LegacyFilesApi>(profileGeneration)
                     .listFiles(
                         operation = if (searching) FIND_OPERATION else LIST_OPERATION,
-                        path =
-                            if (wholeDriveSearch || (!searching && folderId == null)) ROOT_PATH
-                            else null,
+                        path = if (wholeDriveSearch || rootSearchUsesPath) ROOT_PATH else null,
                         deepSearch = if (wholeDriveSearch) true else null,
                         parentId =
                             when {
