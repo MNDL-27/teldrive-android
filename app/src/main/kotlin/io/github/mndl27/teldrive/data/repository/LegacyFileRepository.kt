@@ -80,7 +80,8 @@ class LegacyFileRepository(
                         parentId =
                             when {
                                 wholeDriveSearch -> null
-                                searching && folderId == null -> ROOT_PARENT_ID
+                                searching && folderId == null && searchText != null ->
+                                    ROOT_PARENT_ID
                                 else -> folderId
                             },
                         query = searchText,
