@@ -71,8 +71,8 @@ class StreamDownloaderTest {
             assertEquals(1, writer.commitCount)
             assertEquals(0, writer.abortCount)
             val lastProgress = progress.last()
-            assertEquals(14, lastProgress.bytesCopied)
-            assertEquals(14, lastProgress.totalBytes)
+            assertEquals(14L, lastProgress.bytesCopied)
+            assertEquals(14L, lastProgress.totalBytes)
             assertTrue(lastProgress.bytesPerSecond != null && lastProgress.bytesPerSecond >= 0)
         }
     }

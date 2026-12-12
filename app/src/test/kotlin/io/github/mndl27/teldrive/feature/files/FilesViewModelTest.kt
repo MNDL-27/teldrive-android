@@ -330,7 +330,7 @@ class FilesViewModelTest {
             assertEquals(1, searched.entries.size)
             val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("repo", request.url.queryParameter("search"))
-            assertEquals("folder", request.url.queryParameter("scope"))
+            assertEquals("drive", request.url.queryParameter("scope"))
             assertEquals(2, server.requestCount)
         }
     }
