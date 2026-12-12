@@ -118,7 +118,7 @@ Plans:
   5. A Teldrive 1.8.3 device test confirms QR sign-in, root and nested browsing, loading multiple pages, and an authenticated download through the same app UI.
 **Plans**: 4/4 plans executed
 
-**Verification:** Automated CI passed with 123 JVM tests (run 48876749652 at `3e434b9`, re-verified on `main`). Signed prerelease `0.2.0.65-debug` published; device UAT (`04-UAT.md`) pending.
+**Verification:** Complete — automated CI passed with 123 JVM tests (run 48876749652 at `3e434b9`, re-verified on `main`). Legacy 1.8.3 device E2E passed on 2026-12-12 (`0.2.0.70-debug`); Modern-server, API 26–28 fallback, and layout/lifecycle device checks deferred by maintainer decision at phase close (no modern server available) and tracked via GitHub issues if encountered.
 
 Plans:
 - [x] 04-01-PLAN.md — Domain models, Modern cursor-paginated FileRepository, Legacy page-paginated repository (incl. the legacy mapping work), and DI wiring

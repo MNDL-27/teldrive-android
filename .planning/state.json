@@ -4,9 +4,9 @@
   "milestone": "v0.2.0 — MVP-0 Vertical Slice",
   "phases": [],
   "next": {
-    "command": "/gsd-verify-work 4",
-    "label": "Run Phase 4 device UAT",
-    "reason": "Phase 4 implementation is complete and automated-verified (123 JVM tests, lint clean) with signed prerelease 0.2.0.65-debug published. Device checks (Modern + Legacy browse/download E2E, API 26-28 fallback, layout/lifecycle) remain in 04-UAT.md."
+    "command": "/gsd-complete-milestone",
+    "label": "Complete milestone v0.2.0",
+    "reason": "All phases through Phase 4 are closed. Phase 4 legacy device E2E passed on 0.2.0.70-debug; Modern-server, API 26-28, and layout device checks were deferred by maintainer decision (documented in 04-UAT.md) and will be tracked as GitHub issues if encountered."
   },
   "updated_at": "2026-12-11T20:01:32Z"
 }

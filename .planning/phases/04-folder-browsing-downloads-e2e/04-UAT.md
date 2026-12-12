@@ -1,5 +1,5 @@
 ---
-status: testing
+status: partial
 phase: 04-folder-browsing-downloads-e2e
 source: [04-VERIFICATION.md]
 ---
@@ -16,7 +16,7 @@ number: 1
 name: Modern (2.0.14+) browsing, download, and session lifecycle
 expected: |
   Fresh sign-in opens a browsable root; nested folders, pagination, refresh, download, and open/share all work; kill/relaunch keeps the session.
-awaiting: tests 1, 3, 4 (or maintainer decision to close the phase with them deferred)
+awaiting: none — phase closed by maintainer decision on 2026-12-12; tests 1, 3, and 4 deferred and tracked as GitHub issues if encountered
 
 ## Tests
 
@@ -26,7 +26,7 @@ Install the prerelease, connect to a Teldrive 2.0.14+ server, and sign in (phone
 
 expected: Every step works on the Modern flow; downloads land in Downloads and open/share correctly; session persistence, revocation, sign-out, and reset behave as in Phase 3.
 
-result: [pending]
+result: [deferred] No Teldrive 2.0.14+ server is available to the maintainer. Deferred by maintainer decision when closing Phase 4 on 2026-12-12; report any modern-server browsing/download problem as a GitHub issue. (Modern paths remain MockWebServer-verified.)
 
 ### 2. Legacy 1.8.3 E2E (incl. offset-quirk + phone-code regression)
 
@@ -42,7 +42,7 @@ On an Android 8–10 (API 26–28) device or emulator: sign in, tap **Download**
 
 expected: Permission prompt appears at download time only; granted → file lands in Downloads and opens/shares; denied → inline error, no partial file.
 
-result: [pending]
+result: [deferred] No API 26–28 device is available (maintainer device is current-Android). Deferred by maintainer decision when closing Phase 4 on 2026-12-12; report any legacy-Android download problem as a GitHub issue. (Fallback code path is compile/lint/unit-verified.)
 
 ### 4. Layout and lifecycle
 
@@ -50,14 +50,17 @@ Rotate during a download (progress continues or cancels cleanly — never a corr
 
 expected: No state loss beyond the documented sheet/navigation resets; no corrupt downloads after rotation; list remains usable at 200% font in both themes.
 
-result: [pending]
+result: [deferred] Not exercised as a formal pass before phase close. Deferred by maintainer decision when closing Phase 4 on 2026-12-12; report layout/lifecycle problems as a GitHub issue.
 
 ## Summary
 
 total: 4
 passed: 1
 partial: 0
+deferred: 3
 issues: 0
-pending: 3
+pending: 0
 skipped: 0
 blocked: 0
+
+Phase 4 was closed by maintainer decision on 2026-12-12 (open-source project: remaining device-only checks are deferred, not passed — file a GitHub issue if any misbehave in the wild). Test 2 (legacy 1.8.3 browsing/download E2E) passed on device; tests 1 (modern server), 3 (API 26–28 fallback), and 4 (layout/lifecycle) are deferred with the reasons recorded per test.

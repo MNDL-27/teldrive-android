@@ -4,12 +4,12 @@ milestone: v0.2.0
 milestone_name: MVP-0 Vertical Slice
 current_phase: "04"
 current_phase_name: Folder Browsing, Downloads & E2E
-status: verifying
-stopped_at: Phase 4 implemented and automated-verified; signed prerelease 0.2.0.65-debug published, device UAT pending
+status: completed
+stopped_at: Phase 4 closed by maintainer decision; legacy device E2E passed, remaining device checks deferred to GitHub issues
 last_updated: "2026-12-11T20:01:32Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 4 executed (123 JVM tests green, lint 0 errors). Signed prerelease 0.2.0.65-debug published; 04-UAT device checks pending.
-state_head: 51b2bba61c08736958ae107dd601fdaa83bbe725
+last_activity_desc: Phase 4 closed. Legacy 1.8.3 browse/download E2E passed on device (0.2.0.70-debug); Modern/API 26–28/layout device checks deferred (no modern server available).
+state_head: 163c4e38ecbcc0b4bb4c99d4f5052e283debed09
 progress:
   total_phases: 5
   completed_phases: 0
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Secure, reliable, self-hosted Teldrive access from Android — set up once, browse and download anywhere.
-**Current focus:** Phase 4 — Verify folder browsing/downloads on device (0.2.0.65-debug)
+**Current focus:** Milestone v0.2.0 complete — browsing/downloads shipped and device-verified on 1.8.3 (0.2.0.70-debug); remaining device checks deferred to GitHub issues
 
 ## Current Position
 
 Phase: 04 (Folder Browsing, Downloads & E2E)
-Plan: 0 of 4
-Total Plans in Phase: 4 (TBD in ROADMAP)
-Status: Verifying
-Last activity: 2026-12-12 — Phase 4 executed and automated-verified
-Last Activity Description: All 4 Phase 4 plans executed; 123 JVM tests green and signed prerelease 0.2.0.65-debug published. Device UAT (04-UAT.md) pending.
+Plan: 4 of 4
+Total Plans in Phase: 4
+Status: Completed (with deferred device UAT)
+Last activity: 2026-12-12 — Phase 4 closed by maintainer decision
+Last Activity Description: All 4 Phase 4 plans executed; 123 JVM tests green. Legacy 1.8.3 device E2E passed (0.2.0.70-debug); Modern/API 26–28/layout checks deferred — no modern server available.
 
 Progress: [██████████] 4/4 Phase 4 plans executed
 
@@ -106,6 +106,7 @@ Progress: [██████████] 4/4 Phase 4 plans executed
 - [Phase 01]: Added .kotlin/ to .gitignore — the Kotlin DSL writes .kotlin/sessions/*.salive while compiling build scripts, and that local-only artifact must never reach the repository
 - [Phase 02.1]: Target Teldrive 1.8.3 and 2.0.14+ in the same app, superseding the original v2-only scope. — The user needs the existing 1.8.3 server. Setup records the API family so sign-in and file operations can use the appropriate contract.
 - [Phase 03]: Closed the phase by maintainer decision on 2026-12-12 with remaining device UAT deferred to GitHub issues instead of blocked on exhaustive on-device checks. — Same-device phone-code sign-in against live Teldrive 1.8.3 passed on device (0.2.0.34-debug) after adding phone-code auth for both families and a foreground keep-alive service for background app-switch survival. Modern-server, link-fallback, layout/lifecycle, and the remainder of UAT test 1 were not run on device and are recorded as deferred, not passed.
+- [Phase 04]: Closed the phase by maintainer decision on 2026-12-12 with remaining device UAT deferred to GitHub issues. — Dual-family browsing/downloads shipped (123 JVM tests green); legacy 1.8.3 device E2E passed (root/nested browse, action-sheet download/open/share, verify session) on `0.2.0.70-debug`. Modern-server E2E deferred (no modern server available), API 26–28 fallback deferred (no legacy device; compile/lint/unit-verified only), and layout/lifecycle checks deferred — all recorded as deferred, not passed, in `04-UAT.md`.
 
 ### Pending Todos
 
@@ -117,6 +118,7 @@ None yet.
 - **Download fallback:** Decide whether to support API 26–28 downloads or raise `minSdk`; the plan currently targets `minSdk 26`.
 - Phase 02.1 legacy 1.8.3 setup UAT passed on device. Phase 02 modern setup UAT still needs a Teldrive 2.0.14+ instance.
 - **Phase 03 deferred device UAT:** Remainder of UAT test 1, test 2 (2.0.14+ sign-in), test 3 (Telegram-less link fallback), and test 4 (layout/lifecycle) were deferred by maintainer decision at phase close (2026-12-12). Track any problems as GitHub issues; see `.planning/phases/03-authentication-flow/03-UAT.md`.
+- **Phase 04 deferred device UAT:** Test 1 (2.0.14+ E2E — no modern server available), test 3 (API 26–28 fallback — no legacy device available), and test 4 (layout/lifecycle pass) were deferred by maintainer decision at phase close (2026-12-12). Track any problems as GitHub issues; see `.planning/phases/04-folder-browsing-downloads-e2e/04-UAT.md`.
 
 ### Roadmap Evolution
 
@@ -133,5 +135,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-11T20:01:32Z
-Stopped at: Phase 4 implemented; next: /gsd-verify-work 4 (device UAT on 0.2.0.65-debug)
+Stopped at: Phase 4 closed by maintainer decision (legacy device E2E passed; remaining device checks deferred); milestone v0.2.0 complete
 Resume file: .planning/phases/04-folder-browsing-downloads-e2e/04-UAT.md

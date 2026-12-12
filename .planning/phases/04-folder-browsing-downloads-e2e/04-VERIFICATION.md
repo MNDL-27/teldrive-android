@@ -1,7 +1,7 @@
 ---
 phase: 04-folder-browsing-downloads-e2e
 verified: 2026-12-12
-status: human_needed
+status: passed_with_deferred_device_uat
 code_head: 3e434b9129d0a7be8251f1d808e74c939a4c89de
 automated_tests: 123
 automated_failures: 0
@@ -23,6 +23,8 @@ GitHub Actions passed OpenAPI verification and generation, generated Kotlin comp
 
 Device checks also cover rotation during download/sheet, 200% font scale, and light/dark themes. The signed APK publishes after successful CI on `main`. [Device acceptance checklist](04-UAT.md)
 
-## Closure
+## Closure (2026-12-12)
 
-Automated verification is complete at `3e434b9`. Device evidence is recorded in `04-UAT.md`: tests are marked passed only after device runs on the signed prerelease; anything not runnable in this environment (e.g. no API 26–28 device, no 2.0.14+ server) is recorded as deferred with reasons per decision D-12, never as passed. This section is finalized when the UAT results are recorded.
+Automated verification is complete at `3e434b9` (123 tests, 0 failures/skips; lint 0 errors), re-verified on `main` with signed prerelease `0.2.0.65-debug` (later diagnostic build `0.2.0.70-debug` at `a3934e1` changed only load-failure categorization). Device evidence in `04-UAT.md`: **Test 2 (legacy 1.8.3 E2E) passed on device** — root listing, Verify session, nested browse, action-sheet download/open/share, and pull-to-refresh confirmed working by the maintainer on 2026-12-12 (the one earlier load failure on `0.2.0.65-debug` was the phone on mobile data with the LAN server unreachable, not a code defect).
+
+The maintainer closed Phase 4 on 2026-12-12 with the remaining device checks **deferred, not passed**: Test 1 (no Teldrive 2.0.14+ server available), Test 3 (no API 26–28 device available; fallback path is compile/lint/unit-verified only), and Test 4 (layout/lifecycle not exercised as a formal pass). Per decision D-12 and the Phase 3 closure precedent, these are tracked as GitHub issues if encountered in the wild. See the [UAT summary](04-UAT.md#summary).

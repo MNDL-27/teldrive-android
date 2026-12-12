@@ -104,11 +104,11 @@ Explicitly excluded from the project.
 | AUTH-03 | Phase 3 | Implemented; live revocation/refresh device UAT deferred at phase close (2026-12-12), track via GitHub issues |
 | LEGACY-02 | Phase 3 | Implemented; same-device phone-code sign-in passed on device (2026-12-12, `0.2.0.34-debug`), remaining device checks deferred, track via GitHub issues |
 | ARCH-03 | Phase 4 | Implemented (automated evidence + architecture guard) |
-| FILES-01 | Phase 4 | Implemented, device UAT pending |
-| FILES-02 | Phase 4 | Implemented, device UAT pending |
-| FILES-03 | Phase 4 | Implemented, device UAT pending |
-| SESSION-01 | Phase 4 | Implemented, device UAT pending |
-| LEGACY-03 | Phase 4 | Implemented, device UAT pending |
+| FILES-01 | Phase 4 | Implemented; legacy device E2E passed 2026-12-12, modern-server device UAT deferred (no modern server) |
+| FILES-02 | Phase 4 | Implemented; legacy device E2E passed 2026-12-12, modern-server device UAT deferred (no modern server) |
+| FILES-03 | Phase 4 | Implemented; legacy device E2E passed 2026-12-12, modern/API 26–28 device UAT deferred |
+| SESSION-01 | Phase 4 | Implemented; legacy device evidence passed (verify/sign-in persistence), modern/revocation device UAT deferred |
+| LEGACY-03 | Phase 4 | Implemented; device E2E passed 2026-12-12 (0.2.0.70-debug) |
 
 **Coverage:**
 - v0.2.0 requirements: 16 total
