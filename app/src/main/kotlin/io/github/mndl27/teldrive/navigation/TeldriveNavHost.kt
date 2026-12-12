@@ -4,24 +4,33 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,12 +52,20 @@ import io.github.mndl27.teldrive.feature.auth.LoginScreen
 import io.github.mndl27.teldrive.feature.auth.LoginViewModel
 import io.github.mndl27.teldrive.feature.files.FilesScreen
 import io.github.mndl27.teldrive.feature.files.FilesViewModel
+import io.github.mndl27.teldrive.feature.settings.SettingsScreen
+import io.github.mndl27.teldrive.feature.settings.SettingsViewModel
 import io.github.mndl27.teldrive.feature.setup.ServerSetupScreen
 import io.github.mndl27.teldrive.feature.setup.ServerSetupViewModel
 import io.github.mndl27.teldrive.feature.setup.SetupNavigationEvent
 
 @Composable
 fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
+    // Live Files ViewModels keyed by profile id, registered by the Files entry so the Settings
+    // entry can delegate clear-download-records to the already-created instance instead of
+    // making a duplicate. Registration is a SideEffect (not DisposableEffect) because the Files
+    // entry leaves composition while Settings is on top, but its ViewModel is retained; stale
+    // entries are cleared below whenever the session gate leaves Authenticated.
+    val filesViewModels = remember { mutableMapOf<String, FilesViewModel>() }
     val sessionManager = container.sessionManager
     val state by sessionManager.sessionState.collectAsStateWithLifecycle()
     val gate = state
@@ -65,6 +82,14 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 backStack.clear()
                 backStack.addAll(replacement)
             }
+        }
+    }
+    LaunchedEffect(gate) {
+        val activeProfileId = (gate as? SessionState.Authenticated)?.profile?.profileId
+        if (activeProfileId == null) {
+            filesViewModels.clear()
+        } else {
+            filesViewModels.keys.retainAll(setOf(activeProfileId))
         }
     }
     // A restored stack must agree with the persisted session before any destination can render.
@@ -185,13 +210,79 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                                     },
                                 )
                             }
+                        SideEffect { filesViewModels[files.profile.profileId] = model }
                         val uiState by model.uiState.collectAsStateWithLifecycle()
-                        FilesScreen(
+                        Box(Modifier.fillMaxSize()) {
+                            FilesScreen(
+                                model = model,
+                                uiState = uiState,
+                                serverBaseUrl = files.profile.baseUrl,
+                                lastVerifiedVersion = files.profile.lastVerifiedVersion,
+                                authMethodLabel =
+                                    stringResource(authMethodLabelRes(files.credential)),
+                            )
+                            // Header overflow (D-08): a single Settings action pushed above
+                            // Files. FilesScreen gains no header parameter for it; the button is
+                            // overlaid at the end of the title row (48dp target, no icon
+                            // dependency is declared yet, hence the ⋮ glyph).
+                            val settingsDescription = stringResource(R.string.files_settings_action)
+                            TextButton(
+                                onClick = {
+                                    if (backStack.lastOrNull() == AppRoute.Files) {
+                                        backStack.add(AppRoute.Settings)
+                                    }
+                                },
+                                modifier =
+                                    Modifier.align(Alignment.TopEnd)
+                                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                                        .padding(top = 8.dp, end = 8.dp)
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clearAndSetSemantics {
+                                            contentDescription = settingsDescription
+                                            role = Role.Button
+                                        },
+                            ) {
+                                Text(
+                                    "\u22EE",
+                                    Modifier.clearAndSetSemantics {},
+                                    style = MaterialTheme.typography.headlineSmall,
+                                )
+                            }
+                        }
+                    }
+                }
+                entry<AppRoute.Settings> {
+                    val settings = gate as? SessionState.Authenticated
+                    if (settings != null) {
+                        val model =
+                            viewModel<SettingsViewModel>(key = "settings_${settings.profile}") {
+                                SettingsViewModel(
+                                    settings.profile,
+                                    container.settingsStore,
+                                    container.modernAuthRepository,
+                                    container.legacyAuthRepository,
+                                    sessionManager,
+                                    container.dispatchers,
+                                    clearDownloadRecords = {
+                                        filesViewModels[settings.profile.profileId]
+                                            ?.clearDownloadRecords()
+                                    },
+                                    cancelDownloadsAction = {
+                                        filesViewModels[settings.profile.profileId]
+                                            ?.cancelDownload()
+                                    },
+                                )
+                            }
+                        val uiState by model.uiState.collectAsStateWithLifecycle()
+                        val userSettings by model.settings.collectAsStateWithLifecycle()
+                        SettingsScreen(
                             model = model,
                             uiState = uiState,
-                            serverBaseUrl = files.profile.baseUrl,
-                            lastVerifiedVersion = files.profile.lastVerifiedVersion,
-                            authMethodLabel = stringResource(authMethodLabelRes(files.credential)),
+                            userSettings = userSettings,
+                            serverBaseUrl = settings.profile.baseUrl,
+                            lastVerifiedVersion = settings.profile.lastVerifiedVersion,
+                            authMethodLabel =
+                                stringResource(authMethodLabelRes(settings.credential)),
                         )
                     }
                 }
@@ -226,6 +317,12 @@ internal fun reconcileNavigationStack(current: List<NavKey>, state: SessionState
     if (
         root == AppRoute.Login && current.size == 2 && current[1] == AppRoute.Setup(isEdit = true)
     ) {
+        return null
+    }
+    // Settings is a leaf pushed above Files (D-08); it is only valid while the session stays
+    // authenticated. Sign-out/reset change the gate root, so [Files, Settings] collapses to
+    // Login/Setup through the first-route check above.
+    if (root == AppRoute.Files && current.size == 2 && current[1] == AppRoute.Settings) {
         return null
     }
     return listOf(root)

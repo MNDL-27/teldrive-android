@@ -9,6 +9,7 @@ import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
+import io.github.mndl27.teldrive.data.model.FolderQuery
 import io.github.mndl27.teldrive.data.repository.FileRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
 import java.io.ByteArrayOutputStream
@@ -150,6 +151,7 @@ class StreamDownloaderTest {
         override suspend fun listFolder(
             folderId: String?,
             pageToken: String?,
+            query: FolderQuery,
             profileGeneration: Long?,
         ): AuthResult<FilePage> = AuthResult.Failure(AuthFailure.NetworkError)
 

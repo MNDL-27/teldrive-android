@@ -4,8 +4,11 @@ import io.github.mndl27.teldrive.core.network.interceptors.networkTestContainer
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.AuthResult
+import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
+import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SortField
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -32,7 +35,7 @@ class ModernFileRepositoryTest {
             val repository = repository()
 
             server.enqueue(MockResponse(body = PAGE1_BODY))
-            val first = repository.listFolder(null, null, generation)
+            val first = repository.listFolder(null, null, profileGeneration = generation)
             val page1 = (first as AuthResult.Success).value
             assertEquals("cursor-2", page1.nextPageToken)
             assertEquals(2, page1.entries.size)
@@ -62,7 +65,12 @@ class ModernFileRepositoryTest {
             assertNull(firstRequest.url.queryParameter("parentId"))
 
             server.enqueue(MockResponse(body = PAGE2_BODY))
-            val second = repository.listFolder("folder-id", page1.nextPageToken, generation)
+            val second =
+                repository.listFolder(
+                    "folder-id",
+                    page1.nextPageToken,
+                    profileGeneration = generation,
+                )
             val page2 = (second as AuthResult.Success).value
             assertNull(page2.nextPageToken)
             assertEquals(listOf("child-id"), page2.entries.map { it.id })
@@ -79,8 +87,139 @@ class ModernFileRepositoryTest {
             val generation = saveServer(server)
             val repository = repository()
             server.enqueue(MockResponse(body = PAGE1_BODY.replace("\"cursor-2\"", "\"\"")))
-            val page = (repository.listFolder(null, null, generation) as AuthResult.Success).value
+            val page =
+                (repository.listFolder(null, null, profileGeneration = generation)
+                        as AuthResult.Success)
+                    .value
             assertNull(page.nextPageToken)
+        }
+    }
+
+    @Test
+    fun defaultQueryKeepsThePlainBrowseRequestShape() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            val result =
+                repository.listFolder(
+                    null,
+                    null,
+                    query = FolderQuery(),
+                    profileGeneration = generation,
+                )
+            assertTrue(result is AuthResult.Success)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder", request.url.queryParameter("scope"))
+            assertEquals("100", request.url.queryParameter("limit"))
+            assertNull(request.url.queryParameter("cursor"))
+            assertNull(request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("search"))
+            assertNull(request.url.queryParameter("sort"))
+            assertNull(request.url.queryParameter("order"))
+            assertNull(request.url.queryParameter("category"))
+        }
+    }
+
+    @Test
+    fun mapsSearchSortAndCategoriesOntoTheRequest() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            val query =
+                FolderQuery(
+                    search = "report",
+                    sortField = SortField.UpdatedAt,
+                    ascending = false,
+                    categories = setOf(DriveCategory.Image, DriveCategory.Video),
+                )
+            val result =
+                repository.listFolder(null, null, query = query, profileGeneration = generation)
+            assertTrue(result is AuthResult.Success)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder", request.url.queryParameter("scope"))
+            assertEquals("100", request.url.queryParameter("limit"))
+            assertEquals("report", request.url.queryParameter("search"))
+            assertEquals("updatedAt", request.url.queryParameter("sort"))
+            assertEquals("desc", request.url.queryParameter("order"))
+            // `category` is a non-exploded form array in the OpenAPI contract, so the wire value
+            // is one comma-separated parameter rather than repeated `category` keys.
+            assertEquals("image,video", request.url.queryParameter("category"))
+        }
+    }
+
+    @Test
+    fun searchOnlyQueryOmitsEmptyCategory() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            val result =
+                repository.listFolder(
+                    null,
+                    null,
+                    query = FolderQuery(search = "report"),
+                    profileGeneration = generation,
+                )
+            assertTrue(result is AuthResult.Success)
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("report", request.url.queryParameter("search"))
+            assertEquals("name", request.url.queryParameter("sort"))
+            assertEquals("asc", request.url.queryParameter("order"))
+            assertNull(request.url.queryParameter("category"))
+        }
+    }
+
+    @Test
+    fun repeatsTheQueryOnLaterPages() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+            val query =
+                FolderQuery(
+                    search = "report",
+                    sortField = SortField.Size,
+                    ascending = false,
+                    categories = setOf(DriveCategory.Image, DriveCategory.Video),
+                )
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            val first =
+                repository.listFolder(
+                    "folder-id",
+                    null,
+                    query = query,
+                    profileGeneration = generation,
+                )
+            val page1 = (first as AuthResult.Success).value
+            assertEquals("cursor-2", page1.nextPageToken)
+            val firstRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("report", firstRequest.url.queryParameter("search"))
+            assertEquals("size", firstRequest.url.queryParameter("sort"))
+
+            server.enqueue(MockResponse(body = PAGE2_BODY))
+            val second =
+                repository.listFolder(
+                    "folder-id",
+                    page1.nextPageToken,
+                    query = query,
+                    profileGeneration = generation,
+                )
+            assertTrue(second is AuthResult.Success)
+
+            val secondRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder-id", secondRequest.url.queryParameter("parentId"))
+            assertEquals("cursor-2", secondRequest.url.queryParameter("cursor"))
+            assertEquals("report", secondRequest.url.queryParameter("search"))
+            assertEquals("size", secondRequest.url.queryParameter("sort"))
+            assertEquals("desc", secondRequest.url.queryParameter("order"))
+            assertEquals("image,video", secondRequest.url.queryParameter("category"))
         }
     }
 
@@ -102,7 +241,7 @@ class ModernFileRepositoryTest {
                 server.enqueue(response)
                 assertEquals(
                     AuthResult.Failure(failure),
-                    repository.listFolder(null, null, generation),
+                    repository.listFolder(null, null, profileGeneration = generation),
                 )
                 checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             }
@@ -111,7 +250,7 @@ class ModernFileRepositoryTest {
             server.enqueue(MockResponse(body = "not json"))
             assertEquals(
                 AuthResult.Failure(AuthFailure.UnexpectedResponse),
-                repository.listFolder(null, null, generation),
+                repository.listFolder(null, null, profileGeneration = generation),
             )
             assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         }

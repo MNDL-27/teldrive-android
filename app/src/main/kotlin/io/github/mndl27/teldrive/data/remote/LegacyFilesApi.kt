@@ -9,8 +9,8 @@ import retrofit2.http.Query
 import retrofit2.http.Streaming
 
 /**
- * Manual Retrofit contract for Teldrive 1.8.3 file listing and streaming downloads, relative to the
- * authenticated `/api/` base (same convention as [LegacyAuthApi]).
+ * Manual Retrofit contract for Teldrive 1.8.3 file listing/search and streaming downloads, relative
+ * to the authenticated `/api/` base (same convention as [LegacyAuthApi]).
  *
  * Wire shapes verified against upstream `tgdrive/teldrive@1.8.3` (`pkg/services/file.go`,
  * `file_query_builder.go`, `pkg/mapper/mapper.go`) and the `tgdrive/teldrive-docs` OpenAPI — see
@@ -18,12 +18,20 @@ import retrofit2.http.Streaming
  */
 internal interface LegacyFilesApi {
 
+    /**
+     * Lists one page (`operation=list`, folder addressed by `path`/`parentId`) or searches
+     * (`operation=find`, `query` + `parentId`, where the drive root is `parentId=nil`). `category`
+     * serializes as repeated query keys; `searchType` is deliberately absent so the server keeps
+     * its text-matching default (no regex exposure).
+     */
     @GET("files")
     suspend fun listFiles(
         @Query("operation") operation: String = "list",
         @Query("status") status: String = "active",
         @Query("path") path: String?,
         @Query("parentId") parentId: String?,
+        @Query("query") query: String?,
+        @Query("category") category: List<String>?,
         @Query("page") page: Int,
         @Query("limit") limit: Int = 100,
         @Query("sort") sort: String = "name",

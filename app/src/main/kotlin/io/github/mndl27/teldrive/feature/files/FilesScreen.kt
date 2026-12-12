@@ -27,15 +27,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +64,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -69,8 +77,11 @@ import io.github.mndl27.teldrive.core.ui.SessionNotice
 import io.github.mndl27.teldrive.core.ui.announceChanges
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.data.model.AuthFailure
+import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
+import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SortField
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -151,6 +162,14 @@ internal fun FilesScreen(
                 rootLabel = rootLabel(serverBaseUrl, feedback),
                 onPopTo = model::popTo,
             )
+            Spacer(Modifier.height(8.dp))
+            SearchField(query = uiState.query, onSearchChanged = model::onSearchChanged)
+            Spacer(Modifier.height(8.dp))
+            SortControl(query = uiState.query, onSortChanged = model::onSortChanged)
+            CategoryFilterRow(
+                selected = uiState.query.categories,
+                onCategoryToggled = model::onCategoryToggled,
+            )
             val completed = uiState.download as? DownloadUiState.Completed
             if (completed != null && uiState.entries.any { it.id == completed.entryId }) {
                 Spacer(Modifier.height(8.dp))
@@ -185,12 +204,23 @@ internal fun FilesScreen(
                             }
                         }
                     }
+                    uiState.entries.isEmpty() && uiState.hasActiveQuery && !uiState.isLoading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                stringResource(R.string.files_no_results),
+                                color = colors.onSurfaceVariant,
+                                style = type.bodyMedium,
+                                modifier = Modifier.announceChanges(),
+                            )
+                        }
+                    }
                     uiState.entries.isEmpty() -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 stringResource(R.string.files_empty_folder),
                                 color = colors.onSurfaceVariant,
                                 style = type.bodyMedium,
+                                modifier = Modifier.announceChanges(),
                             )
                         }
                     }
@@ -351,6 +381,106 @@ private fun BreadcrumbBar(
     }
 }
 
+/**
+ * The always-visible search field of the current folder (`01-UI-SPEC.md`).
+ *
+ * The field is a thin view over the ViewModel state: every keystroke updates the query text
+ * immediately while the ViewModel debounces the request by 400 ms.
+ */
+@Composable
+private fun SearchField(query: FolderQuery, onSearchChanged: (String) -> Unit) {
+    OutlinedTextField(
+        value = query.search,
+        onValueChange = onSearchChanged,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(stringResource(R.string.files_search_hint)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        // File names are always read left to right, whatever the device locale is.
+        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+    )
+}
+
+/**
+ * The sort control of the current folder (`01-UI-SPEC.md`).
+ *
+ * The button label mirrors the active choice and the menu offers the three sort fields plus the two
+ * directions; every entry restarts the listing at page 1 through [onSortChanged].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SortControl(query: FolderQuery, onSortChanged: (SortField, Boolean) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val actionSize = Modifier.defaultMinSize(minHeight = 48.dp)
+    val ascendingLabel = stringResource(R.string.files_sort_asc)
+    val descendingLabel = stringResource(R.string.files_sort_desc)
+    val sortLabel = stringResource(R.string.files_sort_label)
+    val fieldLabel = stringResource(sortFieldLabelRes(query.sortField))
+    val arrow = if (query.ascending) SORT_ASCENDING_MARK else SORT_DESCENDING_MARK
+    val buttonLabel = stringResource(R.string.files_sort_current, sortLabel, fieldLabel, arrow)
+    Box {
+        TextButton(onClick = { expanded = true }, modifier = actionSize) { Text(buttonLabel) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            SORT_FIELDS.forEach { (field, labelRes) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(labelRes)) },
+                    onClick = {
+                        expanded = false
+                        onSortChanged(field, query.ascending)
+                    },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(ascendingLabel) },
+                onClick = {
+                    expanded = false
+                    onSortChanged(query.sortField, true)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(descendingLabel) },
+                onClick = {
+                    expanded = false
+                    onSortChanged(query.sortField, false)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The category filter chips of the current folder (`01-UI-SPEC.md`).
+ *
+ * The chips are a multi-select union filter: the selected state comes from the query and every
+ * toggle restarts the listing at page 1 through [onCategoryToggled].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryFilterRow(
+    selected: Set<DriveCategory>,
+    onCategoryToggled: (DriveCategory) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CATEGORY_FILTERS.forEach { (category, labelRes) ->
+            val label = stringResource(labelRes)
+            FilterChip(
+                selected = category in selected,
+                onClick = { onCategoryToggled(category) },
+                label = { Text(label) },
+                modifier =
+                    Modifier.defaultMinSize(minHeight = 48.dp).semantics {
+                        contentDescription = label
+                    },
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntryList(
@@ -380,7 +510,9 @@ private fun EntryList(
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
     ) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+        // The list is the live region of the result set: a replaced listing (search, sort or a
+        // category filter) is announced instead of silently swapping the rows.
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().announceChanges()) {
             items(uiState.entries, key = { it.id }) { entry ->
                 EntryRow(
                     entry = entry,
@@ -585,14 +717,10 @@ private fun FileActionSheet(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(entry.name, style = type.titleMedium, modifier = Modifier.announceChanges())
-        val subtitle = entrySubtitle(entry)
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = type.bodyMedium,
-            )
-        }
+        // The details block only renders what the listing already knows about the entry; no extra
+        // request is issued for it (`D-05`).
+        FileDetails(entry)
+        HorizontalDivider()
         when (download) {
             is DownloadUiState.Running -> {
                 if (download.totalBytes != null && download.totalBytes > 0) {
@@ -671,6 +799,67 @@ private fun entrySubtitle(entry: DriveEntry): String? {
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" • ")
 }
 
+/**
+ * The metadata block of the file action sheet (`D-05`).
+ *
+ * Everything shown here comes from the listing entry, so opening the sheet never triggers another
+ * request. The location row only appears when the server supplied a parent id.
+ */
+@Composable
+private fun FileDetails(entry: DriveEntry) {
+    val type = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val kindLabel =
+            when (entry.kind) {
+                DriveEntryKind.Folder -> stringResource(R.string.files_folder_kind)
+                DriveEntryKind.File -> stringResource(R.string.files_file_kind)
+            }
+        DetailItem(label = stringResource(R.string.files_detail_kind), value = kindLabel)
+        if (entry.kind == DriveEntryKind.File) {
+            entry.sizeBytes?.let { bytes ->
+                val sizeLabel = formatSizeDetail(bytes)
+                DetailItem(label = stringResource(R.string.files_detail_size), value = sizeLabel)
+            }
+        }
+        val mimeLabel = entry.mimeType?.takeIf { it.isNotBlank() }
+        val mimeValue = mimeLabel ?: stringResource(R.string.files_detail_mime_unknown)
+        DetailItem(label = stringResource(R.string.files_detail_mime), value = mimeValue)
+        if (entry.encrypted) {
+            Text(
+                stringResource(R.string.files_encrypted_badge),
+                color = colors.onSurfaceVariant,
+                style = type.labelLarge,
+            )
+        }
+        val modified = formatDate(entry.modifiedAtEpochMs)
+        if (modified != null) {
+            DetailItem(label = stringResource(R.string.files_detail_modified), value = modified)
+        }
+        val location = entry.parentId?.takeIf { it.isNotBlank() }
+        if (location != null) {
+            DetailItem(label = stringResource(R.string.files_detail_location), value = location)
+        }
+    }
+}
+
+@Composable
+private fun DetailItem(label: String, value: String) {
+    val type = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, color = colors.onSurfaceVariant, style = type.labelMedium)
+        Text(value, style = type.bodyMedium)
+    }
+}
+
+private fun sortFieldLabelRes(field: SortField): Int =
+    when (field) {
+        SortField.Name -> R.string.files_sort_name
+        SortField.UpdatedAt -> R.string.files_sort_date
+        SortField.Size -> R.string.files_sort_size
+    }
+
 private fun formatSize(bytes: Long?): String? {
     if (bytes == null || bytes < 0) return null
     return when {
@@ -679,6 +868,13 @@ private fun formatSize(bytes: Long?): String? {
         bytes < 1024 * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
         else -> String.format(Locale.US, "%.1f GB", bytes / 1024.0 / 1024.0 / 1024.0)
     }
+}
+
+/** The exact byte count plus its human-readable twin, e.g. `1,234,567 B (1.2 MB)`. */
+private fun formatSizeDetail(bytes: Long): String {
+    val exact = String.format(Locale.US, "%,d B", bytes)
+    val human = formatSize(bytes) ?: exact
+    return if (human == exact) exact else "$exact ($human)"
 }
 
 private fun formatDate(epochMs: Long?): String? = epochMs?.let {
@@ -716,6 +912,29 @@ private fun shareDownloaded(context: Context, file: DownloadedFile, mimeType: St
 
 private const val FALLBACK_MIME = "application/octet-stream"
 
+/** Direction marks of the sort button; they mirror the ascending/descending menu entries. */
+private const val SORT_ASCENDING_MARK = "↑"
+private const val SORT_DESCENDING_MARK = "↓"
+
+/** The sort fields of the sort menu, in the order of the UI spec. */
+private val SORT_FIELDS =
+    listOf(
+        SortField.Name to R.string.files_sort_name,
+        SortField.UpdatedAt to R.string.files_sort_date,
+        SortField.Size to R.string.files_sort_size,
+    )
+
+/** The category chips in the order of the UI spec. */
+private val CATEGORY_FILTERS =
+    listOf(
+        DriveCategory.Image to R.string.files_category_images,
+        DriveCategory.Video to R.string.files_category_videos,
+        DriveCategory.Audio to R.string.files_category_audio,
+        DriveCategory.Document to R.string.files_category_documents,
+        DriveCategory.Archive to R.string.files_category_archives,
+        DriveCategory.Other to R.string.files_category_other,
+    )
+
 @PreviewLightDark
 @Composable
 private fun FilesPreview() {
@@ -729,6 +948,15 @@ private fun FilesPreview() {
                     ),
                 rootLabel = "drive.example.com",
                 onPopTo = {},
+            )
+            SearchField(query = FolderQuery(search = "report"), onSearchChanged = {})
+            SortControl(
+                query = FolderQuery(sortField = SortField.Size, ascending = false),
+                onSortChanged = { _, _ -> },
+            )
+            CategoryFilterRow(
+                selected = setOf(DriveCategory.Image, DriveCategory.Video),
+                onCategoryToggled = {},
             )
             EntryRow(
                 entry = DriveEntry("folder-1", "Documents", DriveEntryKind.Folder),

@@ -71,7 +71,7 @@ FilesScreen ─ search text / sort / chips ─▶ FilesViewModel.FolderQuery
 
 ### Modern call shape (verified params)
 
-`listFiles(search = query.search.takeIf { it.isNotBlank() }, sort = query.sortField.toWire(), order = if (ascending) SortOrder.ASC else SortOrder.DESC, category = query.categories.takeIf { it.isNotEmpty() }?.map { it.toWire() }, scope = FileListScope.FOLDER, parentId = folderId, cursor = pageToken, limit = 100)`. Executor reads the generated `FilesApi` signature for exact names/types (category is likely `List<FileCategory>`; enum rendering verified in Phase 4 decode test style).
+`listFiles(search = query.search.takeIf { it.isNotBlank() }, sort = query.sortField.toWire(), order = if (ascending) SortOrder.ASC else SortOrder.DESC, category = CSVParams(query.categories.sortedBy { it.ordinal }.map { it.toWire() }), scope = FileListScope.FOLDER, parentId = folderId, cursor = pageToken, limit = 100)`. The generated `FilesApi` types `category` as `CollectionFormats.CSVParams` (confirmed by the executing agent from the generated signature): the spec declares `explode: false`, so multiple selections serialize as a single comma-separated value (`category=image,video`), **not** repeated keys. Legacy keeps repeated keys. Executor reads the generated signature for exact names/types; enum rendering follows Phase 4 decode-test conventions.
 
 ### Legacy call shape (verified upstream)
 
@@ -101,8 +101,8 @@ Reads `DriveEntry` fields only: `name`, `kind`, `sizeBytes` (exact bytes formatt
 ### Pitfall 2: Search state must not append or resurrect stale results
 Debounced text creates a new query each keystroke; only generation-checked results land (the existing load-generation counter handles this). Pagination must carry the same `FolderQuery` across pages or results would mix filtered and unfiltered pages. Covered by VM tests (query captured per request, stale generation dropped).
 
-### Pitfall 3: `category` as array serialization
-Retrofit serializes `List` query params as repeated keys (`category=image&category=video`) which both servers expect (ogen/docs). Executor verifies recorded requests, not just mapping.
+### Pitfall 3: `category` serialization differs by family
+Modern OpenAPI declares `explode: false`, and the generated client uses `CSVParams`: multiple categories must be one comma-separated value (`category=image,video`). Sending repeated Modern keys (`category=image&category=video`) makes the server read only the first value. Legacy uses Retrofit `List<String>` repeated keys, which ogen decodes correctly. Tests assert each family's exact form rather than assuming both repeat.
 
 ### Pitfall 4: Empty-state must be free
 D-04 requires the default (no search/filters, default sort) request to equal the Phase 4 request exactly (Legacy `operation=list`, root `path=/`). A regression here silently switches every browse to find-mode. VM/repo tests assert default-path request shapes unchanged.

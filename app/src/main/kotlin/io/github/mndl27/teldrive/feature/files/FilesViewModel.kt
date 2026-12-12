@@ -12,9 +12,12 @@ import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.data.download.StreamDownloader
 import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.AuthResult
+import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
+import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SortField
 import io.github.mndl27.teldrive.data.repository.FileRepository
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
@@ -22,6 +25,7 @@ import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
 import java.io.IOException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -88,9 +92,19 @@ internal data class FilesUiState(
     val isSigningOut: Boolean = false,
     val activeDialog: FilesConfirmationDialog? = null,
     val feedback: FilesSessionFeedback? = null,
+    val query: FolderQuery = FolderQuery(),
 ) {
     val isBusy: Boolean
         get() = isCheckingSession || isSigningOut
+
+    /**
+     * True when the listing is narrowed by a search text or by category chips.
+     *
+     * The screen uses the flag to tell "nothing matches your filter" apart from "this folder is
+     * empty" (`D-03`).
+     */
+    val hasActiveQuery: Boolean
+        get() = query.search.isNotBlank() || query.categories.isNotEmpty()
 }
 
 internal class FilesViewModel(
@@ -117,7 +131,9 @@ internal class FilesViewModel(
     private var lastFailureWasRefresh = false
     private var nextPageToken: String? = null
     private var loadGeneration = 0
+    private var queryGeneration = 0
     private var downloadJob: Job? = null
+    private var searchDebounceJob: Job? = null
 
     /** Begins browsing (idempotent; the screen calls this once per composition entry). */
     fun start() {
@@ -126,8 +142,83 @@ internal class FilesViewModel(
         loadCurrentPage(append = false, isRefresh = false)
     }
 
+    /**
+     * Applies a new search text to the current folder listing.
+     *
+     * The text reaches the state immediately so the field stays responsive, while the request is
+     * debounced by [SEARCH_DEBOUNCE_MS]: only the last edit inside the window issues a page-1
+     * request, and that request replaces the previous listing instead of extending it (`D-03`).
+     */
+    fun onSearchChanged(text: String) {
+        val generation = ++queryGeneration
+        dropInFlightListing()
+        // The listing is marked as loading right away: the request itself is debounced, but the
+        // previous page must not look like a finished, filtered result in the meantime.
+        state.update { it.copy(query = it.query.copy(search = text), isLoading = true) }
+        searchDebounceJob?.cancel()
+        searchDebounceJob =
+            viewModelScope.launch(dispatchers.main) {
+                delay(SEARCH_DEBOUNCE_MS)
+                if (generation != queryGeneration) return@launch
+                loadCurrentPage(append = false, isRefresh = false)
+            }
+    }
+
+    /** Restarts the listing at page 1 with the chosen sort field and direction. */
+    fun onSortChanged(field: SortField, ascending: Boolean) {
+        applyQueryChange { it.copy(sortField = field, ascending = ascending) }
+    }
+
+    /** Adds or removes one category filter and restarts the listing at page 1. */
+    fun onCategoryToggled(category: DriveCategory) {
+        applyQueryChange { query ->
+            val categories = query.categories.toMutableSet()
+            if (!categories.add(category)) categories.remove(category)
+            query.copy(categories = categories)
+        }
+    }
+
+    /**
+     * Applies a query change that restarts the listing at page 1 immediately.
+     *
+     * A pending search debounce is dropped because the restart already carries the current search
+     * text, and the page token is cleared so pagination can never mix two queries.
+     */
+    private fun applyQueryChange(transform: (FolderQuery) -> FolderQuery) {
+        queryGeneration++
+        searchDebounceJob?.cancel()
+        searchDebounceJob = null
+        dropInFlightListing()
+        state.update { it.copy(query = transform(it.query)) }
+        nextPageToken = null
+        loadCurrentPage(append = false, isRefresh = false)
+    }
+
+    /**
+     * Invalidates the in-flight listing so a response for the previous query cannot overwrite the
+     * results of the new one (`D-03`).
+     */
+    private fun dropInFlightListing() {
+        loadGeneration++
+    }
+
+    /**
+     * Clears the search text when the folder changes.
+     *
+     * A new folder starts with an unfiltered search while the sort and category choices stay in
+     * place, so the discovery controls keep their meaning along the browse stack.
+     */
+    private fun clearSearchText() {
+        queryGeneration++
+        searchDebounceJob?.cancel()
+        searchDebounceJob = null
+        dropInFlightListing()
+        state.update { it.copy(query = it.query.copy(search = "")) }
+    }
+
     fun openFolder(entry: DriveEntry) {
         if (entry.kind != DriveEntryKind.Folder) return
+        clearSearchText()
         state.update {
             it.copy(
                 breadcrumbs = it.breadcrumbs + FolderRef(id = entry.id, name = entry.name),
@@ -149,6 +240,7 @@ internal class FilesViewModel(
     fun popTo(index: Int) {
         val current = state.value.breadcrumbs
         if (index < 0 || index >= current.size - 1) return
+        clearSearchText()
         state.update {
             it.copy(
                 breadcrumbs = current.take(index + 1),
@@ -164,6 +256,10 @@ internal class FilesViewModel(
 
     fun refresh() {
         if (state.value.isRefreshing) return
+        // The refresh already carries the current query, so a pending search debounce would only
+        // repeat the same request.
+        searchDebounceJob?.cancel()
+        searchDebounceJob = null
         loadCurrentPage(append = false, isRefresh = true)
     }
 
@@ -211,6 +307,17 @@ internal class FilesViewModel(
     fun cancelDownload() {
         downloadJob?.cancel()
         downloadJob = null
+        state.update { it.copy(download = null) }
+    }
+
+    /**
+     * Clears the in-memory download marker of the current folder view (`D-06`).
+     *
+     * Only the completion state is dropped: a running download keeps going, no file is deleted and
+     * the downloads writer is never touched.
+     */
+    fun clearDownloadRecords() {
+        if (state.value.download is DownloadUiState.Running) return
         state.update { it.copy(download = null) }
     }
 
@@ -274,12 +381,28 @@ internal class FilesViewModel(
         val snapshot =
             sessionManager.requestSnapshot()?.takeIf { it.profile == profile }
                 ?: run {
-                    if (!append) state.update { it.copy(loadFailure = AuthFailure.StorageError) }
-                    else state.update { it.copy(loadMoreFailure = AuthFailure.StorageError) }
+                    if (!append) {
+                        state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                isLoadingMore = false,
+                                loadFailure = AuthFailure.StorageError,
+                            )
+                        }
+                    } else {
+                        state.update {
+                            it.copy(
+                                isLoadingMore = false,
+                                loadMoreFailure = AuthFailure.StorageError,
+                            )
+                        }
+                    }
                     return
                 }
         val folderId = current.breadcrumbs.lastOrNull()?.id
         val token = if (append) nextPageToken else null
+        val query = current.query
         val generation = ++loadGeneration
         state.update {
             when {
@@ -289,7 +412,13 @@ internal class FilesViewModel(
             }
         }
         viewModelScope.launch(dispatchers.main) {
-            val result = fileRepository.listFolder(folderId, token, snapshot.profileGeneration)
+            val result =
+                fileRepository.listFolder(
+                    folderId = folderId,
+                    pageToken = token,
+                    query = query,
+                    profileGeneration = snapshot.profileGeneration,
+                )
             if (generation != loadGeneration) return@launch
             when (result) {
                 is AuthResult.Success -> onPageLoaded(result.value, append)
@@ -399,6 +528,13 @@ internal class FilesViewModel(
     override fun onCleared() {
         downloadJob?.cancel()
         downloadJob = null
+        searchDebounceJob?.cancel()
+        searchDebounceJob = null
         super.onCleared()
+    }
+
+    private companion object {
+        /** Debounce window for the search field (`D-03`). */
+        const val SEARCH_DEBOUNCE_MS = 400L
     }
 }

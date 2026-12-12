@@ -10,4 +10,6 @@ sealed interface AppRoute : NavKey {
     @Serializable data object Login : AppRoute
 
     @Serializable data object Files : AppRoute
+
+    @Serializable data object Settings : AppRoute
 }

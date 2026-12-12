@@ -10,7 +10,10 @@ import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.core.storage.testDispatchers
 import io.github.mndl27.teldrive.data.model.AuthFailure
+import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
+import io.github.mndl27.teldrive.data.model.DriveEntryKind
+import io.github.mndl27.teldrive.data.model.SortField
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
@@ -223,6 +226,247 @@ class FilesViewModelTest {
             val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("/", request.url.queryParameter("path"))
             assertEquals("access_token=session", request.headers["Cookie"])
+        }
+    }
+
+    // ── Discovery: query state machine ──────────────────────────────────────────
+
+    @Test
+    fun searchDebouncesIntoASingleReplacingRequest() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.start()
+            val root = vm.awaitState { it.entries.size == 3 }
+            assertEquals(false, root.hasActiveQuery)
+            val browse = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder", browse.url.queryParameter("scope"))
+            assertNull(browse.url.queryParameter("search"))
+
+            server.enqueue(MockResponse(body = SEARCH_BODY))
+            vm.onSearchChanged("re")
+            vm.onSearchChanged("rep")
+            vm.onSearchChanged("repo")
+            // No request may leave the ViewModel while the debounce window is still open.
+            assertNull(server.takeRequest(200, TimeUnit.MILLISECONDS))
+
+            val searched = vm.awaitState { it.entries.map { e -> e.id } == listOf("search-1") }
+            assertEquals("repo", searched.query.search)
+            assertTrue(searched.hasActiveQuery)
+            // The filtered listing replaces the previous one instead of extending it.
+            assertEquals(1, searched.entries.size)
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("repo", request.url.queryParameter("search"))
+            assertEquals("folder", request.url.queryParameter("scope"))
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun paginationAndFolderNavigationCarryTheActiveQuery() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.start()
+            vm.awaitState { it.entries.size == 3 }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            // A sort change restarts page 1 with the new query.
+            server.enqueue(MockResponse(body = SORTED_BODY))
+            vm.onSortChanged(SortField.Size, ascending = false)
+            val sorted = vm.awaitState { it.entries.map { e -> e.id } == listOf("sorted-1") }
+            assertEquals(SortField.Size, sorted.query.sortField)
+            assertEquals(false, sorted.query.ascending)
+            val sortRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("size", sortRequest.url.queryParameter("sort"))
+            assertEquals("desc", sortRequest.url.queryParameter("order"))
+            assertNull(sortRequest.url.queryParameter("cursor"))
+
+            // Pagination repeats the very same query on the next page.
+            server.enqueue(MockResponse(body = PAGE2_BODY))
+            vm.loadMore()
+            val paged = vm.awaitState { it.entries.size == 3 && it.endReached }
+            assertEquals(listOf("sorted-1", "file-2", "file-3"), paged.entries.map { e -> e.id })
+            val pageRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("size", pageRequest.url.queryParameter("sort"))
+            assertEquals("desc", pageRequest.url.queryParameter("order"))
+            assertEquals("cursor-2", pageRequest.url.queryParameter("cursor"))
+
+            // The search text rides along with the sort choice.
+            server.enqueue(MockResponse(body = SEARCH_BODY))
+            vm.onSearchChanged("repo")
+            vm.awaitState { it.entries.map { e -> e.id } == listOf("search-1") }
+            val searchRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("repo", searchRequest.url.queryParameter("search"))
+            assertEquals("size", searchRequest.url.queryParameter("sort"))
+            assertEquals("desc", searchRequest.url.queryParameter("order"))
+
+            // Opening a folder clears the search text but keeps the sort and category choices.
+            val folder = DriveEntry("folder-1", "Docs", DriveEntryKind.Folder)
+            server.enqueue(MockResponse(body = FOLDER_BODY))
+            vm.openFolder(folder)
+            val nested = vm.awaitState { it.breadcrumbs.size == 2 && it.entries.size == 1 }
+            assertEquals("", nested.query.search)
+            assertEquals(SortField.Size, nested.query.sortField)
+            assertEquals(false, nested.query.ascending)
+            val folderRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder-1", folderRequest.url.queryParameter("parentId"))
+            assertNull(folderRequest.url.queryParameter("search"))
+            assertEquals("size", folderRequest.url.queryParameter("sort"))
+            assertEquals("desc", folderRequest.url.queryParameter("order"))
+        }
+    }
+
+    @Test
+    fun categoryChipsRestartPageOneWithTheSelectedCategories() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.start()
+            vm.awaitState { it.entries.size == 3 }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(body = SORTED_BODY))
+            vm.onCategoryToggled(DriveCategory.Image)
+            val filtered = vm.awaitState { it.entries.map { e -> e.id } == listOf("sorted-1") }
+            assertEquals(setOf(DriveCategory.Image), filtered.query.categories)
+            assertTrue(filtered.hasActiveQuery)
+            val imageRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            // `category` is a non-exploded form array on the Modern API, so the wire value is one
+            // comma-separated parameter.
+            assertEquals("image", imageRequest.url.queryParameter("category"))
+            assertNull(imageRequest.url.queryParameter("cursor"))
+
+            server.enqueue(MockResponse(body = SORTED_BODY))
+            vm.onCategoryToggled(DriveCategory.Video)
+            vm.awaitState { it.query.categories.size == 2 }
+            val bothRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("image,video", bothRequest.url.queryParameter("category"))
+
+            // Toggling the same chip again removes it from the union.
+            server.enqueue(MockResponse(body = SORTED_BODY))
+            vm.onCategoryToggled(DriveCategory.Image)
+            val single = vm.awaitState { it.query.categories == setOf(DriveCategory.Video) }
+            assertEquals(setOf(DriveCategory.Video), single.query.categories)
+            val videoRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("video", videoRequest.url.queryParameter("category"))
+        }
+    }
+
+    @Test
+    fun anEmptyResultUnderAnActiveQueryIsFlagged() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = EMPTY_BODY))
+            vm.start()
+            val empty = vm.awaitState { !it.isLoading && it.endReached && it.entries.isEmpty() }
+            assertEquals(false, empty.hasActiveQuery)
+
+            server.enqueue(MockResponse(body = EMPTY_BODY))
+            vm.onSearchChanged("zzz")
+            val filtered = vm.awaitState {
+                it.query.search == "zzz" && !it.isLoading && it.entries.isEmpty()
+            }
+            assertTrue(filtered.hasActiveQuery)
+            assertTrue(filtered.entries.isEmpty())
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun clearDownloadRecordsDropsTheMarkerWithoutTouchingTheWriter() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val writer = CapturingWriter()
+            val vm = signedIn(profile, Credential.ApiKey("key"), writerFactory = { writer })
+            server.enqueue(MockResponse(body = SMALL_PAGE_BODY))
+            vm.start()
+            val fileEntry = vm.awaitState { it.entries.size == 1 }.entries[0]
+
+            server.enqueue(MockResponse(body = "downloaded-bytes"))
+            vm.download(fileEntry)
+            vm.awaitState { it.download is DownloadUiState.Completed }
+            assertEquals(1, writer.commitCount)
+
+            vm.clearDownloadRecords()
+            assertNull(vm.uiState.value.download)
+            // The downloaded file stays untouched: no abort, no second commit, no deletion.
+            assertEquals(0, writer.abortCount)
+            assertEquals(1, writer.commitCount)
+            assertEquals("downloaded-bytes", writer.bytes.toString())
+        }
+    }
+
+    @Test
+    fun clearDownloadRecordsLeavesARunningDownloadAlone() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val stream = BlockingOutputStream()
+            val writer = CapturingWriter(stream)
+            val vm = signedIn(profile, Credential.ApiKey("key"), writerFactory = { writer })
+            server.enqueue(MockResponse(body = SMALL_PAGE_BODY))
+            vm.start()
+            val fileEntry = vm.awaitState { it.entries.size == 1 }.entries[0]
+
+            server.enqueue(MockResponse(body = "downloaded-bytes"))
+            vm.download(fileEntry)
+            assertTrue(
+                withContext(Dispatchers.Default) { stream.entered.await(5, TimeUnit.SECONDS) },
+            )
+            vm.clearDownloadRecords()
+            assertTrue(vm.uiState.value.download is DownloadUiState.Running)
+
+            stream.release.countDown()
+            vm.awaitState { it.download is DownloadUiState.Completed }
+            assertEquals(1, writer.commitCount)
+            assertEquals(0, writer.abortCount)
+        }
+    }
+
+    @Test
+    fun legacyCategoryFilterUsesRepeatedCategoryKeys() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile =
+                ServerProfile(
+                    baseUrl = server.url("/").toString(),
+                    updatedAtEpochMs = 1,
+                    apiFamily = ServerApiFamily.Legacy183,
+                )
+            val vm =
+                signedIn(
+                    profile,
+                    Credential.LegacySessionCookie("session", server.url("/").originKey()),
+                )
+            server.enqueue(MockResponse(body = LEGACY_PAGE_BODY))
+            vm.start()
+            vm.awaitState { it.entries.size == 2 }
+            val browse = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("list", browse.url.queryParameter("operation"))
+            assertEquals("/", browse.url.queryParameter("path"))
+
+            server.enqueue(MockResponse(body = LEGACY_PAGE_BODY))
+            vm.onCategoryToggled(DriveCategory.Image)
+            vm.awaitState { it.query.categories == setOf(DriveCategory.Image) }
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", request.url.queryParameter("operation"))
+            assertEquals("nil", request.url.queryParameter("parentId"))
+            // The Legacy API repeats the `category` key instead of joining the values.
+            assertEquals(listOf("image"), request.url.queryParameterValues("category"))
         }
     }
 
@@ -472,6 +716,16 @@ class FilesViewModelTest {
                 """"size":9,"encryption":false,"status":"active","modTime":"2026-12-04T00:00:00Z",""" +
                 """"generation":2,"createdAt":"2026-12-04T00:00:00Z",""" +
                 """"updatedAt":"2026-12-04T00:00:00Z"}]}"""
+        const val SORTED_BODY =
+            """{"items":[{"id":"sorted-1","name":"s.txt","kind":"file","mimeType":"text/plain",""" +
+                """"size":1,"encryption":false,"status":"active","modTime":"2026-12-04T00:00:00Z",""" +
+                """"generation":1,"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"}],""" +
+                """"nextCursor":"cursor-2"}"""
+        const val SEARCH_BODY =
+            """{"items":[{"id":"search-1","name":"r.txt","kind":"file","mimeType":"text/plain",""" +
+                """"size":2,"encryption":false,"status":"active","modTime":"2026-12-04T00:00:00Z",""" +
+                """"generation":1,"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"}]}"""
+        const val EMPTY_BODY = """{"items":[]}"""
         const val SMALL_PAGE_BODY =
             """{"items":[{"id":"file-1","name":"hello.txt","kind":"file","mimeType":"text/plain",""" +
                 """"size":16,"encryption":false,"status":"active",""" +

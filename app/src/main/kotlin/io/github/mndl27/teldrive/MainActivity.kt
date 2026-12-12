@@ -4,6 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mndl27.teldrive.core.storage.ThemeMode
+import io.github.mndl27.teldrive.core.storage.UserSettings
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.navigation.TeldriveNavHost
 
@@ -23,6 +28,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as TeldriveApp).container
-        setContent { TeldriveTheme { TeldriveNavHost(container) } }
+        setContent {
+            // The persisted preference starts at the Phase 4 defaults (system theme, dynamic
+            // color) and updates once the store emits, so the first frame matches prior behavior.
+            val settings by
+                container.settingsStore.settings.collectAsStateWithLifecycle(
+                    initialValue = UserSettings(),
+                )
+            val systemDark = isSystemInDarkTheme()
+            TeldriveTheme(
+                darkTheme =
+                    when (settings.themeMode) {
+                        ThemeMode.System -> systemDark
+                        ThemeMode.Light -> false
+                        ThemeMode.Dark -> true
+                    },
+                dynamicColor = settings.dynamicColor,
+            ) {
+                TeldriveNavHost(container)
+            }
+        }
     }
 }

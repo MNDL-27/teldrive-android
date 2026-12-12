@@ -7,7 +7,10 @@ import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.AuthResult
+import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
+import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SortField
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -34,7 +37,8 @@ class LegacyFileRepositoryTest {
             val repository = repository()
 
             server.enqueue(MockResponse(body = ROOT_BODY))
-            val root = (repository.listFolder(null, null, generation) as AuthResult.Success).value
+            val rootResult = repository.listFolder(null, null, FolderQuery(), generation)
+            val root = (rootResult as AuthResult.Success).value
             assertEquals("2", root.nextPageToken)
             assertEquals(2, root.entries.size)
             val folder = root.entries[0]
@@ -66,8 +70,8 @@ class LegacyFileRepositoryTest {
                     body = """{"items":[],"meta":{"count":51,"totalPages":3,"currentPage":3}}""",
                 ),
             )
-            val last =
-                (repository.listFolder("folder-1", "3", generation) as AuthResult.Success).value
+            val lastResult = repository.listFolder("folder-1", "3", FolderQuery(), generation)
+            val last = (lastResult as AuthResult.Success).value
             assertNull(last.nextPageToken)
             val nestedRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("folder-1", nestedRequest.url.queryParameter("parentId"))
@@ -89,7 +93,8 @@ class LegacyFileRepositoryTest {
                             """"meta":{"count":1,"totalPages":1,"currentPage":1}}""",
                 ),
             )
-            val page = (repository.listFolder(null, null, generation) as AuthResult.Success).value
+            val pageResult = repository.listFolder(null, null, FolderQuery(), generation)
+            val page = (pageResult as AuthResult.Success).value
             val bare = page.entries.single()
             assertEquals("bare-1", bare.id)
             assertNull(bare.sizeBytes)
@@ -109,7 +114,7 @@ class LegacyFileRepositoryTest {
                 server.enqueue(response)
                 assertEquals(
                     AuthResult.Failure(failure),
-                    repository.listFolder(null, null, generation),
+                    repository.listFolder(null, null, FolderQuery(), generation),
                 )
                 checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             }
@@ -117,7 +122,7 @@ class LegacyFileRepositoryTest {
             server.enqueue(MockResponse(body = "not json"))
             assertEquals(
                 AuthResult.Failure(AuthFailure.UnexpectedResponse),
-                repository.listFolder(null, null, generation),
+                repository.listFolder(null, null, FolderQuery(), generation),
             )
             assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         }
@@ -138,7 +143,8 @@ class LegacyFileRepositoryTest {
             )
 
             server.enqueue(MockResponse(body = ROOT_BODY))
-            val page = (repository.listFolder(null, null, generation) as AuthResult.Success).value
+            val pageResult = repository.listFolder(null, null, FolderQuery(), generation)
+            val page = (pageResult as AuthResult.Success).value
             val listRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("access_token=legacy-tok", listRequest.headers["Cookie"])
             assertNull(listRequest.headers["Authorization"])
@@ -156,6 +162,99 @@ class LegacyFileRepositoryTest {
             assertEquals("1", downloadRequest.url.queryParameter("download"))
             assertEquals("access_token=legacy-tok", downloadRequest.headers["Cookie"])
             assertNull(downloadRequest.headers["Authorization"])
+        }
+    }
+
+    @Test
+    fun rootSearchSendsFindWithNilParentIdAndNeverPath() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+            val query = FolderQuery(search = "abc")
+
+            server.enqueue(
+                MockResponse(
+                    body =
+                        """{"items":[{"id":"found-1","name":"abc note.txt","type":"file",""" +
+                            """"size":7,"encrypted":false}],""" +
+                            """"meta":{"count":1,"totalPages":2,"currentPage":1}}""",
+                ),
+            )
+            val result = repository.listFolder(null, null, query, generation)
+            val page = (result as AuthResult.Success).value
+            assertEquals("2", page.nextPageToken)
+            assertEquals(1, page.entries.size)
+            assertEquals("abc note.txt", page.entries[0].name)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", request.url.queryParameter("operation"))
+            assertEquals("abc", request.url.queryParameter("query"))
+            assertEquals("nil", request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("path"))
+            assertNull(request.url.queryParameter("searchType"))
+            assertEquals("name", request.url.queryParameter("sort"))
+            assertEquals("asc", request.url.queryParameter("order"))
+            assertEquals("1", request.url.queryParameter("page"))
+            assertEquals("100", request.url.queryParameter("limit"))
+        }
+    }
+
+    @Test
+    fun nestedSearchSendsParentIdRepeatedCategoriesAndSortOrder() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+            val query =
+                FolderQuery(
+                    categories = setOf(DriveCategory.Image, DriveCategory.Video),
+                    sortField = SortField.Size,
+                    ascending = false,
+                )
+
+            server.enqueue(
+                MockResponse(
+                    body = """{"items":[],"meta":{"count":0,"totalPages":1,"currentPage":1}}""",
+                ),
+            )
+            val result = repository.listFolder("folder-1", null, query, generation)
+            val page = (result as AuthResult.Success).value
+            assertNull(page.nextPageToken)
+            assertTrue(page.entries.isEmpty())
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", request.url.queryParameter("operation"))
+            assertEquals("folder-1", request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("query"))
+            assertNull(request.url.queryParameter("path"))
+            assertEquals(listOf("image", "video"), request.url.queryParameterValues("category"))
+            assertEquals("size", request.url.queryParameter("sort"))
+            assertEquals("desc", request.url.queryParameter("order"))
+        }
+    }
+
+    @Test
+    fun defaultQueryKeepsPhase4ListShapeWithoutQueryOrCategory() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+
+            server.enqueue(MockResponse(body = ROOT_BODY))
+            val result = repository.listFolder(null, null, FolderQuery(), generation)
+            val page = (result as AuthResult.Success).value
+            assertEquals("2", page.nextPageToken)
+            assertEquals(2, page.entries.size)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("list", request.url.queryParameter("operation"))
+            assertEquals("active", request.url.queryParameter("status"))
+            assertEquals("/", request.url.queryParameter("path"))
+            assertNull(request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("query"))
+            assertTrue(request.url.queryParameterValues("category").isEmpty())
+            assertEquals("name", request.url.queryParameter("sort"))
+            assertEquals("asc", request.url.queryParameter("order"))
+            assertEquals("1", request.url.queryParameter("page"))
+            assertEquals("100", request.url.queryParameter("limit"))
         }
     }
 

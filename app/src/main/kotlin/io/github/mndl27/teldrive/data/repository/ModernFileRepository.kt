@@ -5,15 +5,22 @@ import io.github.mndl27.teldrive.core.network.HostClassifier
 import io.github.mndl27.teldrive.core.network.interceptors.CleartextConsentRequiredException
 import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.AuthResult
+import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
+import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SortField
 import io.github.mndl27.teldrive.data.remote.ModernAuthManualApi
 import io.github.mndl27.teldrive.data.remote.forProfile
 import io.github.mndl27.teldrive.data.remote.generated.api.FilesApi
+import io.github.mndl27.teldrive.data.remote.generated.infrastructure.CollectionFormats.CSVParams
+import io.github.mndl27.teldrive.data.remote.generated.model.FileCategory
 import io.github.mndl27.teldrive.data.remote.generated.model.FileEntry
 import io.github.mndl27.teldrive.data.remote.generated.model.FileKind
 import io.github.mndl27.teldrive.data.remote.generated.model.FileListScope
+import io.github.mndl27.teldrive.data.remote.generated.model.FileSort
+import io.github.mndl27.teldrive.data.remote.generated.model.SortOrder
 import java.io.IOException
 import java.security.cert.CertPathValidatorException
 import java.time.Instant
@@ -31,9 +38,11 @@ import retrofit2.Retrofit
  *
  * Listing uses the generated `FilesApi` (`GET /v1/files`, cursor pagination); downloads use a
  * manual `@Streaming` endpoint because the entry name must ride in the path and the body must
- * stream unconsumed (see `04-RESEARCH.md` Pattern 1A). Error mapping deliberately copy
- * `ModernAuthRepository`'s private tables: a `401` reaching this layer is post-interceptor (refresh
- * already failed or absent), so the generic table maps it to `NetworkError`.
+ * stream unconsumed (see `04-RESEARCH.md` Pattern 1A). The domain `FolderQuery` is translated into
+ * the generated search/sort/category params, and a default query keeps the plain browse request
+ * shape unchanged. Error mapping deliberately copy `ModernAuthRepository`'s private tables: a `401`
+ * reaching this layer is post-interceptor (refresh already failed or absent), so the generic table
+ * maps it to `NetworkError`.
  */
 class ModernFileRepository(
     createAuthenticatedRetrofit: () -> Retrofit,
@@ -47,9 +56,18 @@ class ModernFileRepository(
     override suspend fun listFolder(
         folderId: String?,
         pageToken: String?,
+        query: FolderQuery,
         profileGeneration: Long?,
     ): AuthResult<FilePage> =
         authenticatedCall({ AuthResult.Failure(it) }) {
+            // A default query must keep the plain browse request shape byte for byte, so the
+            // search/sort/filter params stay absent instead of repeating the server defaults.
+            val search = query.search.takeIf { it.isNotBlank() }
+            val sort = if (query.isDefault) null else query.sortField.toFileSort()
+            val order = if (query.isDefault) null else query.sortOrder()
+            val category =
+                if (query.isDefault || query.categories.isEmpty()) null
+                else query.categories.toCsvParams()
             val response =
                 api<FilesApi>(profileGeneration)
                     .listFiles(
@@ -57,6 +75,10 @@ class ModernFileRepository(
                         limit = PAGE_LIMIT,
                         scope = FileListScope.FOLDER,
                         parentId = folderId,
+                        search = search,
+                        sort = sort,
+                        order = order,
+                        category = category,
                     )
             response.errorBody()?.close()
             val body = response.body()
@@ -97,6 +119,35 @@ class ModernFileRepository(
             parentId = parentId?.takeIf { it.isNotBlank() },
             encrypted = encryption,
         )
+
+    private fun SortField.toFileSort(): FileSort =
+        when (this) {
+            SortField.Name -> FileSort.NAME
+            SortField.UpdatedAt -> FileSort.UPDATED_AT
+            SortField.Size -> FileSort.SIZE
+        }
+
+    private fun FolderQuery.sortOrder(): SortOrder =
+        if (ascending) SortOrder.ASC else SortOrder.DESC
+
+    /**
+     * Encodes the selected categories as the generated API's comma-separated form.
+     *
+     * The OpenAPI contract declares `category` as a non-exploded (`explode: false`) form array, so
+     * the wire value is `category=image,video`, not repeated `category` keys.
+     */
+    private fun Set<DriveCategory>.toCsvParams(): CSVParams =
+        CSVParams(sortedBy { it.ordinal }.map { it.toFileCategory().value })
+
+    private fun DriveCategory.toFileCategory(): FileCategory =
+        when (this) {
+            DriveCategory.Archive -> FileCategory.ARCHIVE
+            DriveCategory.Audio -> FileCategory.AUDIO
+            DriveCategory.Document -> FileCategory.DOCUMENT
+            DriveCategory.Image -> FileCategory.IMAGE
+            DriveCategory.Video -> FileCategory.VIDEO
+            DriveCategory.Other -> FileCategory.OTHER
+        }
 
     private suspend fun <T> authenticatedCall(
         onFailure: (AuthFailure) -> T,

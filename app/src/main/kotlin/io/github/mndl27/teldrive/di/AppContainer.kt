@@ -5,6 +5,7 @@ import io.github.mndl27.teldrive.core.network.NetworkConfig
 import io.github.mndl27.teldrive.core.session.SessionManager
 import io.github.mndl27.teldrive.core.storage.CredentialStore
 import io.github.mndl27.teldrive.core.storage.ProfileStore
+import io.github.mndl27.teldrive.core.storage.SettingsStore
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
@@ -43,6 +44,7 @@ interface AppContainer {
 
     val profileStore: ProfileStore
     val credentialStore: CredentialStore
+    val settingsStore: SettingsStore
     val sessionManager: SessionManager
     val serverHealthRepository: ServerHealthRepository
     val authenticatedOkHttpClient: OkHttpClient

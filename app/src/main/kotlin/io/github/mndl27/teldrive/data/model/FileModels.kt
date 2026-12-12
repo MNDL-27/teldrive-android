@@ -6,6 +6,28 @@ enum class DriveEntryKind {
     Folder,
 }
 
+/** Sort key applied to a folder listing. */
+enum class SortField {
+    Name,
+    UpdatedAt,
+    Size,
+}
+
+/**
+ * Category filter for a folder listing.
+ *
+ * [wire] is the server-side token and the only representation allowed to cross the wire
+ * (`ARCH-03`).
+ */
+enum class DriveCategory(val wire: String) {
+    Archive("archive"),
+    Audio("audio"),
+    Document("document"),
+    Image("image"),
+    Video("video"),
+    Other("other"),
+}
+
 /**
  * Immutable domain model for one file or folder on the user's drive.
  *
@@ -33,3 +55,21 @@ data class FilePage(
     val entries: List<DriveEntry>,
     val nextPageToken: String? = null,
 )
+
+/**
+ * Search, sort and filter state for one folder listing.
+ *
+ * Immutable and free of generated references (`ARCH-03`); every repository translates it into its
+ * own family's wire params. [isDefault] marks the plain browse request, whose wire shape must stay
+ * identical to the pre-search request (`D-04`).
+ */
+data class FolderQuery(
+    val search: String = "",
+    val sortField: SortField = SortField.Name,
+    val ascending: Boolean = true,
+    val categories: Set<DriveCategory> = emptySet(),
+) {
+    /** True when this query requests the plain, unmodified folder listing. */
+    val isDefault: Boolean
+        get() = search.isBlank() && categories.isEmpty() && sortField == SortField.Name && ascending
+}
