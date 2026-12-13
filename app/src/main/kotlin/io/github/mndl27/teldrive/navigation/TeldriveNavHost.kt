@@ -4,19 +4,15 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -27,10 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -212,43 +205,18 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                             }
                         SideEffect { filesViewModels[files.profile.profileId] = model }
                         val uiState by model.uiState.collectAsStateWithLifecycle()
-                        Box(Modifier.fillMaxSize()) {
-                            FilesScreen(
-                                model = model,
-                                uiState = uiState,
-                                serverBaseUrl = files.profile.baseUrl,
-                                lastVerifiedVersion = files.profile.lastVerifiedVersion,
-                                authMethodLabel =
-                                    stringResource(authMethodLabelRes(files.credential)),
-                            )
-                            // Header overflow (D-08): a single Settings action pushed above
-                            // Files. FilesScreen gains no header parameter for it; the button is
-                            // overlaid at the end of the title row (48dp target, no icon
-                            // dependency is declared yet, hence the ⋮ glyph).
-                            val settingsDescription = stringResource(R.string.files_settings_action)
-                            TextButton(
-                                onClick = {
-                                    if (backStack.lastOrNull() == AppRoute.Files) {
-                                        backStack.add(AppRoute.Settings)
-                                    }
-                                },
-                                modifier =
-                                    Modifier.align(Alignment.TopEnd)
-                                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                                        .padding(top = 8.dp, end = 8.dp)
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clearAndSetSemantics {
-                                            contentDescription = settingsDescription
-                                            role = Role.Button
-                                        },
-                            ) {
-                                Text(
-                                    "\u22EE",
-                                    Modifier.clearAndSetSemantics {},
-                                    style = MaterialTheme.typography.headlineSmall,
-                                )
-                            }
-                        }
+                        FilesScreen(
+                            model = model,
+                            uiState = uiState,
+                            serverBaseUrl = files.profile.baseUrl,
+                            lastVerifiedVersion = files.profile.lastVerifiedVersion,
+                            authMethodLabel = stringResource(authMethodLabelRes(files.credential)),
+                            onOpenSettings = {
+                                if (backStack.lastOrNull() == AppRoute.Files) {
+                                    backStack.add(AppRoute.Settings)
+                                }
+                            },
+                        )
                     }
                 }
                 entry<AppRoute.Settings> {

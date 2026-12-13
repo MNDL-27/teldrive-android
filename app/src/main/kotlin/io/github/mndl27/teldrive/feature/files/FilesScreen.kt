@@ -8,6 +8,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,22 +25,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -56,6 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,13 +75,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.storage.DownloadedFile
 import io.github.mndl27.teldrive.core.ui.InlineProgress
-import io.github.mndl27.teldrive.core.ui.ServerSummary
 import io.github.mndl27.teldrive.core.ui.SessionNotice
 import io.github.mndl27.teldrive.core.ui.announceChanges
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
@@ -96,6 +105,7 @@ internal fun FilesScreen(
     serverBaseUrl: String,
     lastVerifiedVersion: String?,
     authMethodLabel: String,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -106,6 +116,7 @@ internal fun FilesScreen(
     var actionTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var transientNotice by rememberSaveable { mutableStateOf<String?>(null) }
     val noAppMessage = stringResource(R.string.files_no_app_to_open)
+    val settingsDescription = stringResource(R.string.files_settings_action)
 
     LaunchedEffect(Unit) { model.start() }
     val permissionLauncher =
@@ -132,15 +143,27 @@ internal fun FilesScreen(
             Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp),
         ) {
             Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(R.string.files_title),
-                Modifier.semantics { heading() },
-                style = type.headlineSmall,
-            )
-            Spacer(Modifier.height(16.dp))
-            ServerSummary(serverBaseUrl, lastVerifiedVersion) {
-                Text(authMethodLabel, style = type.labelLarge)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.files_title),
+                    Modifier.weight(1f).semantics { heading() },
+                    style = type.headlineSmall,
+                )
+                TextButton(
+                    onClick = onOpenSettings,
+                    modifier =
+                        Modifier.defaultMinSize(minHeight = 48.dp).semantics {
+                            contentDescription = settingsDescription
+                            role = Role.Button
+                        },
+                ) {
+                    Text("⋮", style = type.headlineSmall)
+                }
             }
+            CompactServerHeader(serverBaseUrl, lastVerifiedVersion, authMethodLabel)
             val feedback = uiState.feedback
             if (feedback != null) {
                 Spacer(Modifier.height(16.dp))
@@ -166,11 +189,11 @@ internal fun FilesScreen(
             Spacer(Modifier.height(8.dp))
             SearchField(query = uiState.query, onSearchChanged = model::onSearchChanged)
             Spacer(Modifier.height(8.dp))
-            SearchScopeControl(
-                scope = uiState.query.scope,
+            SearchOptionsRow(
+                query = uiState.query,
+                onSortChanged = model::onSortChanged,
                 onScopeChanged = model::onSearchScopeChanged,
             )
-            SortControl(query = uiState.query, onSortChanged = model::onSortChanged)
             CategoryFilterRow(
                 selected = uiState.query.categories,
                 onCategoryToggled = model::onCategoryToggled,
@@ -346,6 +369,38 @@ internal fun FilesScreen(
 }
 
 @Composable
+private fun CompactServerHeader(
+    serverBaseUrl: String,
+    lastVerifiedVersion: String?,
+    authMethodLabel: String,
+) {
+    val type = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    val host = remember(serverBaseUrl) { runCatching { serverBaseUrl.toUri().host }.getOrNull() }
+    Column(
+        Modifier.fillMaxWidth().semantics {
+            contentDescription =
+                "Server $serverBaseUrl, Teldrive ${lastVerifiedVersion ?: "unknown"}, $authMethodLabel"
+        },
+    ) {
+        Text(
+            host ?: serverBaseUrl,
+            style = type.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            "Teldrive ${lastVerifiedVersion ?: "unknown"} · $authMethodLabel",
+            color = colors.onSurfaceVariant,
+            style = type.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun rootLabel(serverBaseUrl: String, feedback: FilesSessionFeedback?): String {
     val account = (feedback as? FilesSessionFeedback.Active)?.accountLabel
     if (!account.isNullOrBlank()) return account
@@ -404,6 +459,22 @@ private fun SearchField(query: FolderQuery, onSearchChanged: (String) -> Unit) {
         // File names are always read left to right, whatever the device locale is.
         textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
     )
+}
+
+/** Keeps sort and search scope on one compact options row (or wraps at large font sizes). */
+@Composable
+private fun SearchOptionsRow(
+    query: FolderQuery,
+    onSortChanged: (SortField, Boolean) -> Unit,
+    onScopeChanged: (SearchScope) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        SortControl(query = query, onSortChanged = onSortChanged)
+        SearchScopeControl(scope = query.scope, onScopeChanged = onScopeChanged)
+    }
 }
 
 /** Chooses whether text search covers this folder's direct children or the whole drive. */
@@ -544,7 +615,7 @@ private fun EntryList(
         // The list is the live region of the result set: a replaced listing (search, sort or a
         // category filter) is announced instead of silently swapping the rows.
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().announceChanges()) {
-            items(uiState.entries, key = { it.id }) { entry ->
+            itemsIndexed(uiState.entries, key = { _, entry -> entry.id }) { index, entry ->
                 EntryRow(
                     entry = entry,
                     download = uiState.download?.takeIf { it.entryId == entry.id },
@@ -558,6 +629,12 @@ private fun EntryList(
                     onOpenDownloaded = onOpenDownloaded,
                     onShareDownloaded = onShareDownloaded,
                 )
+                if (index < uiState.entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
             }
             if (uiState.isLoadingMore) {
                 item(key = "load-more-spinner") {
@@ -592,7 +669,6 @@ private fun EntryList(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntryRow(
     entry: DriveEntry,
@@ -608,88 +684,179 @@ private fun EntryRow(
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
     val isFolder = entry.kind == DriveEntryKind.Folder
-    Card(
-        modifier =
-            Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics {
-                role = Role.Button
-                contentDescription = entry.name
-            },
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
-        onClick = { if (isFolder) onOpenFolder(entry) else onFileTap(entry) },
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(entry.name, style = type.bodyLarge, maxLines = 1)
-                    val subtitle = entrySubtitle(entry)
-                    if (subtitle != null) {
+    val subtitle = entrySubtitle(entry)
+    Column(Modifier.fillMaxWidth()) {
+        ListItem(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clickable { if (isFolder) onOpenFolder(entry) else onFileTap(entry) }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = entry.name
+                    },
+            leadingContent = { KindIcon(entry.kind) },
+            supportingContent =
+                subtitle?.let { text ->
+                    {
                         Text(
-                            subtitle,
+                            text,
                             color = colors.onSurfaceVariant,
                             style = type.bodySmall,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                if (!isFolder) {
-                    EntryActions(
-                        entry = entry,
-                        download = download,
-                        downloadBusy = downloadBusy,
-                        onDownload = onDownload,
-                        onCancelDownload = onCancelDownload,
-                        onOpenDownloaded = onOpenDownloaded,
-                        onShareDownloaded = onShareDownloaded,
-                    )
-                }
-            }
-            val running = download as? DownloadUiState.Running
-            if (running != null) {
-                Spacer(Modifier.height(8.dp))
-                if (running.totalBytes != null && running.totalBytes > 0) {
-                    LinearProgressIndicator(
-                        progress = {
-                            (running.bytesCopied.toFloat() / running.totalBytes).coerceIn(0f, 1f)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    val percentText =
-                        stringResource(
-                            R.string.files_downloading_percent,
-                            (running.bytesCopied * 100 / running.totalBytes).toInt(),
-                        )
-                    val speed = running.bytesPerSecond?.let { formatSize(it) + "/s" }
-                    Text(
-                        if (speed == null) percentText else "$percentText · $speed",
-                        color = colors.onSurfaceVariant,
-                        style = type.bodySmall,
-                    )
+                },
+            trailingContent =
+                if (isFolder) {
+                    null
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    running.bytesPerSecond?.let { speed ->
+                    {
+                        EntryActions(
+                            entry = entry,
+                            download = download,
+                            downloadBusy = downloadBusy,
+                            onDownload = onDownload,
+                            onCancelDownload = onCancelDownload,
+                            onOpenDownloaded = onOpenDownloaded,
+                            onShareDownloaded = onShareDownloaded,
+                        )
+                    }
+                },
+            headlineContent = {
+                Text(
+                    entry.name,
+                    style = type.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        val running = download as? DownloadUiState.Running
+        val failed = download as? DownloadUiState.Failed
+        if (running != null || failed != null) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (running != null) {
+                    if (running.totalBytes != null && running.totalBytes > 0) {
+                        LinearProgressIndicator(
+                            progress = {
+                                (running.bytesCopied.toFloat() / running.totalBytes).coerceIn(
+                                    0f,
+                                    1f,
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        val percentText =
+                            stringResource(
+                                R.string.files_downloading_percent,
+                                (running.bytesCopied * 100 / running.totalBytes).toInt(),
+                            )
+                        val speed = running.bytesPerSecond?.let { formatSize(it) + "/s" }
                         Text(
-                            formatSize(speed) + "/s",
+                            if (speed == null) percentText else "$percentText · $speed",
                             color = colors.onSurfaceVariant,
                             style = type.bodySmall,
                         )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        running.bytesPerSecond?.let { speed ->
+                            Text(
+                                formatSize(speed) + "/s",
+                                color = colors.onSurfaceVariant,
+                                style = type.bodySmall,
+                            )
+                        }
                     }
                 }
+                if (failed != null) {
+                    Text(
+                        stringResource(
+                            if (failed.failure == AuthFailure.StorageError)
+                                R.string.files_storage_permission_denied
+                            else R.string.files_download_failed,
+                        ),
+                        color = colors.error,
+                        style = type.bodySmall,
+                    )
+                }
             }
-            val failed = download as? DownloadUiState.Failed
-            if (failed != null) {
-                Text(
-                    stringResource(
-                        if (failed.failure == AuthFailure.StorageError)
-                            R.string.files_storage_permission_denied
-                        else R.string.files_download_failed,
-                    ),
-                    color = colors.error,
-                    style = type.bodySmall,
-                )
+        }
+    }
+}
+
+@Composable
+private fun KindIcon(kind: DriveEntryKind) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier =
+            Modifier.size(40.dp)
+                .background(colors.primary.copy(alpha = 0.12f), CircleShape)
+                .padding(8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(24.dp)) {
+            val unit = size.width / 24f
+            val strokeWidth = 1.8.dp.toPx()
+            val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            when (kind) {
+                DriveEntryKind.Folder -> {
+                    val folder =
+                        Path().apply {
+                            moveTo(3f * unit, 5.5f * unit)
+                            lineTo(9f * unit, 5.5f * unit)
+                            lineTo(11.5f * unit, 9f * unit)
+                            lineTo(21f * unit, 9f * unit)
+                            lineTo(21f * unit, 18.5f * unit)
+                            lineTo(3f * unit, 18.5f * unit)
+                            close()
+                        }
+                    drawPath(path = folder, color = colors.primary, style = stroke)
+                }
+                DriveEntryKind.File -> {
+                    val file =
+                        Path().apply {
+                            moveTo(5.5f * unit, 2.75f * unit)
+                            lineTo(14f * unit, 2.75f * unit)
+                            lineTo(18.5f * unit, 7.25f * unit)
+                            lineTo(18.5f * unit, 21.25f * unit)
+                            lineTo(5.5f * unit, 21.25f * unit)
+                            close()
+                        }
+                    val iconColor = colors.onSurfaceVariant
+                    drawPath(path = file, color = iconColor, style = stroke)
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(14f * unit, 2.75f * unit),
+                        end = Offset(14f * unit, 7.25f * unit),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(14f * unit, 7.25f * unit),
+                        end = Offset(18.5f * unit, 7.25f * unit),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(9f * unit, 12.5f * unit),
+                        end = Offset(15.5f * unit, 12.5f * unit),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(9f * unit, 16.25f * unit),
+                        end = Offset(15.5f * unit, 16.25f * unit),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
         }
     }
@@ -705,7 +872,7 @@ private fun EntryActions(
     onOpenDownloaded: (DownloadedFile, String?) -> Unit,
     onShareDownloaded: (DownloadedFile, String?) -> Unit,
 ) {
-    val actionSize = Modifier.defaultMinSize(minHeight = 48.dp)
+    val actionSize = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
     when (download) {
         is DownloadUiState.Running ->
             TextButton(onClick = onCancelDownload, modifier = actionSize) {
