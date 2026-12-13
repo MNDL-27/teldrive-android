@@ -17,6 +17,10 @@
 - Signed prerelease **0.2.0.85-debug** published (release run 48958436059; target commit `cbdff7e`).
 - Integration fixes: `kotlin.coroutines.CoroutineContext` import (was incorrectly kotlinx), named `clearDownloadRecordsAction` argument, omitted empty Modern category on search-only, Settings sign-out cancels active Files downloads first.
 
+## Follow-up root fixes (2026-12-13)
+
+Independent GLM review confirmed the root sort fix and found that root **This folder** text search used `parentId=nil`, which matches only the literal root row and returns empty for ordinary text. The fix now keeps root sort/category requests on `path=/` with no `parentId`, and scopes root direct-child text search by the actual root folder id learned from listing rows. Regression tests cover root sort, root category, root direct-child text search, nested sort, whole-drive scope, and empty category omission. CI is green at **154 tests** and signed prerelease **`0.2.0.100-debug`** is published. The on-device verification agent was attempted but unavailable due to a provider screening outage; a subsequent live check is blocked by the test device being in landscape, where Sort is below the non-scrolling viewport. No device pass is claimed for that last step.
+
 ## Follow-up device fixes (2026-12-12)
 
 User testing on `0.2.0.85-debug` found folder-only search too restrictive and sort appearing to reset scope. The follow-up commit `01dc0cc` adds a **This folder / Whole drive** choice with **Whole drive as the new default**: Modern `FileListScope.DRIVE` with no parent narrowing, Legacy `operation=find&deepSearch=true&path=/` with no `parentId`, so folder names and files anywhere in the drive match. Sort/category-only changes retain the current folder. A **This folder** choice preserves the original direct-child behavior. Running downloads now report average bytes/second in the row and sheet. New regression tests cover Modern/Legacy whole-drive requests, nested sort breadcrumbs/params, scope toggling, and the new speed field. CI is green at 151 tests and signed prerelease **`0.2.0.90-debug`** is published.

@@ -50,4 +50,4 @@ created: "2026-12-12"
 | Theme preference persists across restart; rotation/theme change during browse keeps state | SETTINGS-01 | `01-UAT.md` test 6 |
 | Modern-server behavior (all of the above) | FILES-04/06, SETTINGS-01 | Deferred unless a 2.0.14+ server is available (recorded, not passed) |
 
-Measured evidence: run 48957621561 (branch) and 48958121320 (main), 147 tests, 0 failures/skips; lint 0 errors, 9 warnings. Signed prerelease 0.2.0.85-debug published by run 48958436059.
+Measured evidence: run 49027864290 (branch) and 49028567743 (main), **154 tests, 0 failures/skips**; lint 0 errors, 9 warnings. Signed prerelease **0.2.0.100-debug** published by run 49029002412.
