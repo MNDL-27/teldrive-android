@@ -19,7 +19,7 @@ number: 1
 name: Legacy 1.8.3 search, sort, and category filters
 expected: |
   Search filters the current folder after debounce; sort changes server-side order; category chips union-filter; pagination/refresh still work with an active query.
-awaiting: signed prerelease and device feedback
+awaiting: tests 2–5 (details, settings, theme persistence, rotation); test 6 remains deferred (no Modern server)
 
 ## Tests
 
@@ -29,7 +29,7 @@ On the live 1.8.3 server, open a folder with mixed files/folders and enough cont
 
 expected: Whole-drive search returns both folders and files from every directory; This folder limits results to direct children; sort never navigates or changes folder; chips union-filter; pagination carries the active query without mixing unfiltered rows. Downloads show live average speed (e.g. 1.2 MB/s) while progressing.
 
-result: [pending]
+result: [passed] On 2026-12-13 with signed prerelease `0.2.0.100-debug`, the maintainer confirmed root sort and root **This folder** text search now pass on the live 1.8.3 server. Earlier device feedback had already confirmed whole-drive search, category filters, details, and downloads. Root sort/category previously collapsed to the literal root row; that is fixed and user-confirmed.
 
 ### 2. File details in the action sheet
 
@@ -74,10 +74,10 @@ result: [deferred] No 2.0.14+ server is available to the maintainer. Recorded as
 ## Summary
 
 total: 6
-passed: 0
+passed: 1
 partial: 0
 deferred: 1
 issues: 0
-pending: 5
+pending: 4
 skipped: 0
 blocked: 0
