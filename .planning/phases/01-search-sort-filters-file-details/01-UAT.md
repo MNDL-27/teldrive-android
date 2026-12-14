@@ -9,9 +9,13 @@ source: [01-VERIFICATION.md]
 
 Use the signed GitHub prerelease whose commit includes this phase. Publishing requires a successful CI run on `main`. [GitHub prereleases](https://github.com/MNDL-27/teldrive-android/releases)
 
-Signed prerelease for this checklist: **`0.2.0.100-debug`** (target commit `b373953` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.100-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.100-debug/app-debug.apk); main evidence run 49028567743, 154 tests). Install over `0.2.0.97-debug` (same signing key).
+Signed prerelease for this checklist: **`0.2.0.108-debug`** (target commit `b8dcea7` on `main`; [release page](https://github.com/MNDL-27/teldrive-android/releases/tag/0.2.0.108-debug), [direct APK](https://github.com/MNDL-27/teldrive-android/releases/download/0.2.0.108-debug/app-debug.apk); main evidence run 49127620055 concluded `success`).
+
+Previous checklist build: `0.2.0.100-debug` (target commit `b373953` on `main`; main evidence run 49028567743, 154 tests). Test 1's recorded pass below is for `0.2.0.100-debug` only and has not been re-recorded for `0.2.0.108-debug`.
 
 **Retest note (2026-12-13):** this build also fixes the root-specific failures found during independent review and live reproduction: root sort/category requests now preserve the original `path=/` root listing instead of returning the drive's literal root row, and root **This folder** text search scopes by the actual root folder id learned from listing entries (so it no longer returns empty for normal text). Whole-drive search and transfer speed are unchanged.
+
+**UI polish note (2026-12-13):** `b8dcea7` changes only Files header/row layout (compact header with the header Settings action, combined sort/scope row, icon-led `ListItem` rows) in `FilesScreen.kt`/`TeldriveNavHost.kt`. CI run 49127620055 at `b8dcea7` concluded `success`, and `0.2.0.108-debug` is published with asset `app-debug.apk`. No device evidence for this build is recorded here: tests 2–5 remain pending/unverified on `0.2.0.108-debug`, and API 26–28 coverage remains deferred (no legacy-Android device available).
 
 ## Current Test
 
@@ -19,7 +23,7 @@ number: 1
 name: Legacy 1.8.3 search, sort, and category filters
 expected: |
   Search filters the current folder after debounce; sort changes server-side order; category chips union-filter; pagination/refresh still work with an active query.
-awaiting: tests 2–5 (details, settings, theme persistence, rotation); test 6 remains deferred (no Modern server)
+awaiting: tests 2–5 pending/unverified on `0.2.0.108-debug` (details, settings, theme persistence, rotation); test 6 remains deferred (no Modern server)
 
 ## Tests
 
@@ -29,7 +33,7 @@ On the live 1.8.3 server, open a folder with mixed files/folders and enough cont
 
 expected: Whole-drive search returns both folders and files from every directory; This folder limits results to direct children; sort never navigates or changes folder; chips union-filter; pagination carries the active query without mixing unfiltered rows. Downloads show live average speed (e.g. 1.2 MB/s) while progressing.
 
-result: [passed] On 2026-12-13 with signed prerelease `0.2.0.100-debug`, the maintainer confirmed root sort and root **This folder** text search now pass on the live 1.8.3 server. Earlier device feedback had already confirmed whole-drive search, category filters, details, and downloads. Root sort/category previously collapsed to the literal root row; that is fixed and user-confirmed.
+result: [passed] On 2026-12-13 with signed prerelease `0.2.0.100-debug`, the maintainer confirmed root sort and root **This folder** text search now pass on the live 1.8.3 server. Earlier device feedback had already confirmed whole-drive search, category filters, details, and downloads. Root sort/category previously collapsed to the literal root row; that is fixed and user-confirmed. (Historical pass on `0.2.0.100-debug` only; not re-run/recorded for `0.2.0.108-debug`.)
 
 ### 2. File details in the action sheet
 
@@ -37,7 +41,7 @@ Tap an image/file row. In the existing action sheet confirm the details block ab
 
 expected: Details match the listing metadata; no extra loading/fetch; sheet state survives rotation.
 
-result: [pending]
+result: [pending] Unverified on `0.2.0.108-debug` — no device evidence recorded for this build.
 
 ### 3. Settings real-state actions
 
@@ -45,7 +49,7 @@ From Files tap **⋮ Settings**. Confirm server URL/version/auth label match Fil
 
 expected: Only real state changes occur; no thumbnail/offline cache buttons exist; sign-out/reset semantics match Files; Back preserves browse state.
 
-result: [pending]
+result: [pending] Unverified on `0.2.0.108-debug` — no device evidence recorded for this build.
 
 ### 4. Theme preference persistence
 
@@ -53,7 +57,7 @@ In Settings choose Light, then Dark, then System; toggle Dynamic color (on Andro
 
 expected: Preference round-trips across restart with no flash of the wrong scheme; defaults remain System + dynamic color on a fresh install.
 
-result: [pending]
+result: [pending] Unverified on `0.2.0.108-debug` — no device evidence recorded for this build.
 
 ### 5. Rotation and font scale
 
@@ -61,7 +65,7 @@ During an active search, rotate the device and verify query/results are retained
 
 expected: No loss of query/browse state or corrupted layout; settings and action sheet remain usable at 200% font and with IME.
 
-result: [pending]
+result: [pending] Unverified on `0.2.0.108-debug` — no device evidence recorded for this build.
 
 ### 6. Modern (2.0.14+) server equivalents
 
@@ -81,3 +85,5 @@ issues: 0
 pending: 4
 skipped: 0
 blocked: 0
+
+Note: `passed: 1` is the historical test 1 pass on `0.2.0.100-debug`; tests 2–5 are pending on `0.2.0.108-debug`. API 26–28 device coverage is deferred (no legacy-Android device available) and is not counted above.
