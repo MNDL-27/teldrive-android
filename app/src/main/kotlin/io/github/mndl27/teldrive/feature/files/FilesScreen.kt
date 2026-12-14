@@ -710,10 +710,11 @@ private fun EntryRow(
     Column(Modifier.fillMaxWidth()) {
         ListItem(
             modifier =
-                Modifier.fillMaxWidth()
-                    .clickable(onClickLabel = if (isFolder) openFolderLabel else fileDetailsLabel) {
-                        if (isFolder) onOpenFolder(entry) else onFileTap(entry)
-                    },
+                Modifier.fillMaxWidth().clickable(
+                    onClickLabel = if (isFolder) openFolderLabel else fileDetailsLabel,
+                ) {
+                    if (isFolder) onOpenFolder(entry) else onFileTap(entry)
+                },
             leadingContent = { KindIcon(entry.kind) },
             supportingContent =
                 subtitle?.let { text ->
@@ -762,8 +763,7 @@ private fun EntryRow(
                 Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val actionSize =
-                    Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                val actionSize = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 TextButton(
                     onClick = { onOpenDownloaded(completed.file, entry.mimeType) },
                     modifier = actionSize,
@@ -965,7 +965,9 @@ private fun FileActionSheet(
     val type = MaterialTheme.typography
     val actionSize = Modifier.defaultMinSize(minHeight = 48.dp)
     Column(
-        Modifier.fillMaxWidth().widthIn(max = 560.dp).verticalScroll(rememberScrollState())
+        Modifier.fillMaxWidth()
+            .widthIn(max = 560.dp)
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
