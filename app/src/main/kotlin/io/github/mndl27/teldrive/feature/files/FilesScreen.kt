@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -155,12 +157,17 @@ internal fun FilesScreen(
                 TextButton(
                     onClick = onOpenSettings,
                     modifier =
-                        Modifier.defaultMinSize(minHeight = 48.dp).semantics {
-                            contentDescription = settingsDescription
-                            role = Role.Button
-                        },
+                        Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clearAndSetSemantics {
+                                contentDescription = settingsDescription
+                                role = Role.Button
+                            },
                 ) {
-                    Text("⋮", style = type.headlineSmall)
+                    Text(
+                        "⋮",
+                        Modifier.clearAndSetSemantics {},
+                        style = type.headlineSmall,
+                    )
                 }
             }
             CompactServerHeader(serverBaseUrl, lastVerifiedVersion, authMethodLabel)
@@ -376,15 +383,26 @@ private fun CompactServerHeader(
 ) {
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
-    val host = remember(serverBaseUrl) { runCatching { serverBaseUrl.toUri().host }.getOrNull() }
+    val hostLabel =
+        remember(serverBaseUrl) {
+            val uri = runCatching { serverBaseUrl.toUri() }.getOrNull()
+            val host = uri?.host
+            if (host == null || uri == null) {
+                serverBaseUrl
+            } else if (uri.port != -1) {
+                "$host:${uri.port}"
+            } else {
+                host
+            }
+        }
     Column(
-        Modifier.fillMaxWidth().semantics {
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
             contentDescription =
                 "Server $serverBaseUrl, Teldrive ${lastVerifiedVersion ?: "unknown"}, $authMethodLabel"
         },
     ) {
         Text(
-            host ?: serverBaseUrl,
+            hostLabel,
             style = type.titleSmall,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -394,7 +412,7 @@ private fun CompactServerHeader(
             "Teldrive ${lastVerifiedVersion ?: "unknown"} · $authMethodLabel",
             color = colors.onSurfaceVariant,
             style = type.bodySmall,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -470,37 +488,41 @@ private fun SearchOptionsRow(
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SortControl(query = query, onSortChanged = onSortChanged)
-        SearchScopeControl(scope = query.scope, onScopeChanged = onScopeChanged)
-    }
-}
-
-/** Chooses whether text search covers this folder's direct children or the whole drive. */
-@Composable
-private fun SearchScopeControl(
-    scope: SearchScope,
-    onScopeChanged: (SearchScope) -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SearchScope.entries.forEach { option ->
-            val label =
-                stringResource(
-                    if (option == SearchScope.ThisFolder) R.string.files_search_scope_folder
-                    else R.string.files_search_scope_drive,
-                )
-            FilterChip(
-                selected = scope == option,
-                onClick = { onScopeChanged(option) },
-                label = { Text(label) },
-                modifier =
-                    Modifier.defaultMinSize(minHeight = 48.dp).semantics {
-                        contentDescription = label
-                    },
+            SearchScopeChip(
+                option = option,
+                selected = query.scope == option,
+                onScopeChanged = onScopeChanged,
             )
         }
     }
+}
+
+/** One search-scope choice: this folder's direct children or the whole drive. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchScopeChip(
+    option: SearchScope,
+    selected: Boolean,
+    onScopeChanged: (SearchScope) -> Unit,
+) {
+    val label =
+        stringResource(
+            if (option == SearchScope.ThisFolder) R.string.files_search_scope_folder
+            else R.string.files_search_scope_drive,
+        )
+    // Direct FlowRow children (no inner Row) so the two chips can wrap onto separate lines
+    // instead of squeezing at narrow widths / large font scales. The chip's own label and
+    // selected state provide the semantics; no redundant contentDescription override.
+    FilterChip(
+        selected = selected,
+        onClick = { onScopeChanged(option) },
+        label = { Text(label) },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+    )
 }
 
 /**
@@ -570,14 +592,12 @@ private fun CategoryFilterRow(
     ) {
         CATEGORY_FILTERS.forEach { (category, labelRes) ->
             val label = stringResource(labelRes)
+            // The chip's own label/selected semantics speak; no redundant description override.
             FilterChip(
                 selected = category in selected,
                 onClick = { onCategoryToggled(category) },
                 label = { Text(label) },
-                modifier =
-                    Modifier.defaultMinSize(minHeight = 48.dp).semantics {
-                        contentDescription = label
-                    },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             )
         }
     }
@@ -685,14 +705,14 @@ private fun EntryRow(
     val colors = MaterialTheme.colorScheme
     val isFolder = entry.kind == DriveEntryKind.Folder
     val subtitle = entrySubtitle(entry)
+    val openFolderLabel = stringResource(R.string.files_open_folder_action)
+    val fileDetailsLabel = stringResource(R.string.files_file_details_action)
     Column(Modifier.fillMaxWidth()) {
         ListItem(
             modifier =
                 Modifier.fillMaxWidth()
-                    .clickable { if (isFolder) onOpenFolder(entry) else onFileTap(entry) }
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = entry.name
+                    .clickable(onClickLabel = if (isFolder) openFolderLabel else fileDetailsLabel) {
+                        if (isFolder) onOpenFolder(entry) else onFileTap(entry)
                     },
             leadingContent = { KindIcon(entry.kind) },
             supportingContent =
@@ -707,8 +727,10 @@ private fun EntryRow(
                         )
                     }
                 },
+            // Completed downloads keep the trailing slot empty (Open/Share move below the row)
+            // so the two buttons cannot squeeze the filename headline at narrow widths.
             trailingContent =
-                if (isFolder) {
+                if (isFolder || download is DownloadUiState.Completed) {
                     null
                 } else {
                     {
@@ -734,7 +756,28 @@ private fun EntryRow(
         )
         val running = download as? DownloadUiState.Running
         val failed = download as? DownloadUiState.Failed
-        if (running != null || failed != null) {
+        val completed = download as? DownloadUiState.Completed
+        if (completed != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val actionSize =
+                    Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                TextButton(
+                    onClick = { onOpenDownloaded(completed.file, entry.mimeType) },
+                    modifier = actionSize,
+                ) {
+                    Text(stringResource(R.string.files_open))
+                }
+                TextButton(
+                    onClick = { onShareDownloaded(completed.file, entry.mimeType) },
+                    modifier = actionSize,
+                ) {
+                    Text(stringResource(R.string.files_share))
+                }
+            }
+        } else if (running != null || failed != null) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -795,7 +838,8 @@ private fun KindIcon(kind: DriveEntryKind) {
         modifier =
             Modifier.size(40.dp)
                 .background(colors.primary.copy(alpha = 0.12f), CircleShape)
-                .padding(8.dp),
+                .padding(8.dp)
+                .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(24.dp)) {
@@ -921,7 +965,8 @@ private fun FileActionSheet(
     val type = MaterialTheme.typography
     val actionSize = Modifier.defaultMinSize(minHeight = 48.dp)
     Column(
-        Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(24.dp),
+        Modifier.fillMaxWidth().widthIn(max = 560.dp).verticalScroll(rememberScrollState())
+            .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(entry.name, style = type.titleMedium, modifier = Modifier.announceChanges())

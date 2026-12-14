@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -89,12 +90,13 @@ internal fun SettingsScreen(
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dynamicColorLabel = stringResource(R.string.settings_dynamic_color)
             Row(
                 Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.settings_dynamic_color),
+                    dynamicColorLabel,
                     Modifier.weight(1f),
                     style = type.bodyLarge,
                 )
@@ -102,6 +104,7 @@ internal fun SettingsScreen(
                     checked = userSettings.dynamicColor,
                     onCheckedChange = model::setDynamicColor,
                     enabled = !uiState.isBusy,
+                    modifier = Modifier.semantics { contentDescription = dynamicColorLabel },
                 )
             }
         }

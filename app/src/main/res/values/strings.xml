@@ -155,6 +155,8 @@
     <string name="files_cancel_download">Cancel</string>
     <string name="files_open">Open</string>
     <string name="files_share">Share</string>
+    <string name="files_open_folder_action">Open folder</string>
+    <string name="files_file_details_action">Show file details</string>
     <string name="files_download_completed">Saved to Downloads: %1$s</string>
     <string name="files_download_failed">Download failed. Try again.</string>
     <string name="files_storage_permission_denied">Storage permission denied — downloads need it on this Android version.</string>
