@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Solid iOS-style rounded folder silhouette -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.5,4.5 C3.12,4.5 2,5.62 2,7 L2,17.5 C2,19.16 3.34,20.5 5,20.5 L19,20.5 C20.66,20.5 22,19.16 22,17.5 L22,9.5 C22,7.84 20.66,6.5 19,6.5 L11.4,6.5 C10.8,6.5 10.24,6.22 9.88,5.74 L9.24,4.88 C8.88,4.64 8.45,4.5 8,4.5 Z" />
+</vector>

@@ -620,6 +620,147 @@ class FilesViewModelTest {
         }
     }
 
+    @Test
+    fun clearCategoriesRestartsPageOneWithAllEntries() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.start()
+            vm.awaitState { it.entries.size == 3 }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(body = SORTED_BODY))
+            vm.onCategoryToggled(DriveCategory.Image)
+            vm.awaitState { it.query.categories == setOf(DriveCategory.Image) }
+            val filtered = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("image", filtered.url.queryParameter("category"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.clearCategories()
+            val cleared = vm.awaitState { it.query.categories.isEmpty() && it.entries.size == 3 }
+            assertEquals(emptySet<DriveCategory>(), cleared.query.categories)
+            val allRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertNull(allRequest.url.queryParameter("category"))
+        }
+    }
+
+    @Test
+    fun onSearchChangedClearsPendingPaginationAndPriorLoadFailureImmediately() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(code = 500))
+            vm.start()
+            vm.awaitState { it.loadFailure == AuthFailure.NetworkError }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(body = SEARCH_BODY))
+            vm.onSearchChanged("repo")
+            assertNull(vm.uiState.value.loadFailure)
+            assertTrue(vm.uiState.value.isLoading)
+
+            val searched = vm.awaitState { it.entries.map { e -> e.id } == listOf("search-1") }
+            assertEquals("repo", searched.query.search)
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            // Load a page with a cursor, start a failing search, then retry: cursor must stay null.
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.onSearchChanged("")
+            vm.awaitState { it.entries.size == 3 }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(code = 500))
+            vm.onSearchChanged("abc")
+            val failed = vm.awaitState {
+                it.loadFailure == AuthFailure.NetworkError && !it.isLoading
+            }
+            assertTrue(failed.entries.isEmpty())
+            val firstSearch = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertNull(firstSearch.url.queryParameter("cursor"))
+
+            server.enqueue(MockResponse(body = SEARCH_BODY))
+            vm.retry()
+            vm.awaitState { it.entries.map { e -> e.id } == listOf("search-1") }
+            val retriedSearch = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertNull(retriedSearch.url.queryParameter("cursor"))
+        }
+    }
+
+    @Test
+    fun refreshFailureRetryingCallsRefreshInsteadOfLoadMore() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.start()
+            vm.awaitState { it.entries.size == 3 }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(code = 500))
+            vm.refresh()
+            vm.awaitState { !it.isRefreshing && it.loadMoreFailure == AuthFailure.NetworkError }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(body = REFRESH_BODY))
+            vm.retry()
+            val refreshed = vm.awaitState { it.entries.map { e -> e.id } == listOf("file-9") }
+            assertEquals(1, refreshed.entries.size)
+            val retryRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertNull(retryRequest.url.queryParameter("cursor"))
+        }
+    }
+
+    @Test
+    fun legacyWholeDriveSearchAtRootDoesNotPoisonRootFolderId() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile =
+                ServerProfile(
+                    baseUrl = server.url("/").toString(),
+                    updatedAtEpochMs = 1,
+                    apiFamily = ServerApiFamily.Legacy183,
+                )
+            val vm =
+                signedIn(
+                    profile,
+                    Credential.LegacySessionCookie("session", server.url("/").originKey()),
+                )
+            server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
+            vm.start()
+            vm.awaitState { it.entries.size == 2 }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(
+                MockResponse(
+                    body =
+                        """{"items":[{"id":"nested-1","parentId":"nested-subfolder-id",""" +
+                            """"name":"nested.txt","type":"file","mimeType":"text/plain",""" +
+                            """"size":12,"encrypted":false,""" +
+                            """"updatedAt":"2026-12-04T00:00:00Z"}],""" +
+                            """"meta":{"count":1,"totalPages":1,"currentPage":1}}""",
+                ),
+            )
+            vm.onSearchChanged("nested")
+            vm.awaitState { it.entries.map { e -> e.id } == listOf("nested-1") }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            vm.onSearchScopeChanged(SearchScope.ThisFolder)
+            server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
+            vm.onSearchChanged("abc")
+            vm.awaitState { it.query.search == "abc" && !it.isLoading }
+            val scopedRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", scopedRequest.url.queryParameter("operation"))
+            assertEquals("root-folder-id", scopedRequest.url.queryParameter("parentId"))
+        }
+    }
+
     // ── Downloads ──────────────────────────────────────────────────────────────
 
     @Test

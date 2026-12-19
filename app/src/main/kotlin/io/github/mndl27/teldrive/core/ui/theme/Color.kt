@@ -2,75 +2,207 @@ package io.github.mndl27.teldrive.core.ui.theme
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/**
- * Teldrive's cloud-blue/teal Material 3 fallback palette (D-25).
- *
- * These schemes are only rendered when Android 12+ Dynamic Color is unavailable or explicitly
- * disabled by [TeldriveTheme]. On Android 12+ the wallpaper-derived system palette replaces them
- * entirely, so the seeds below are a baseline that keeps the app recognisable on every device and
- * in every preview.
- *
- * The light scheme is seeded from a cloud blue (`#006494`) with a teal secondary (`#006A6A`); the
- * dark scheme is its Material 3 tonal inverse, so contrast ratios stay inside the M3 spec.
- */
-val LightColorScheme =
-    lightColorScheme(
-        primary = Color(0xFF006494),
-        onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFCBE6FF),
-        onPrimaryContainer = Color(0xFF001E30),
-        secondary = Color(0xFF006A6A),
-        onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFF6FF7F6),
-        onSecondaryContainer = Color(0xFF002020),
-        tertiary = Color(0xFF3D5F90),
-        onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFD8E2FF),
-        onTertiaryContainer = Color(0xFF001B3D),
-        background = Color(0xFFF8F9FF),
-        onBackground = Color(0xFF191C20),
-        surface = Color(0xFFF8F9FF),
-        onSurface = Color(0xFF191C20),
-        surfaceVariant = Color(0xFFDDE3EA),
-        onSurfaceVariant = Color(0xFF41474D),
-        outline = Color(0xFF71787E),
-        outlineVariant = Color(0xFFC1C7CE),
-        error = Color(0xFFBA1A1A),
-        onError = Color(0xFFFFFFFF),
-        errorContainer = Color(0xFFFFDAD6),
-        onErrorContainer = Color(0xFF410002),
-    )
+// --- iOS OLED Dark Palette ------------------------------------------------------------------
+val OledBackground = Color(0xFF000000)
+val OledSurfaceGrouped = Color(0xFF161618)
+val OledSurfaceElevated = Color(0xFF242426)
+val OledFloatingBar = Color(0xEB1C1C1E)
+val OledFloatingBarBorder = Color(0x1FFFFFFF)
+val OledDivider = Color(0x14FFFFFF)
+val OledTextPrimary = Color(0xFFF5F5F7)
+val OledTextSecondary = Color(0xFF8E8E93)
+val IosBlue = Color(0xFF0A84FF)
+val IosBlueFillDark = Color(0xFF006BE0)
+val IosGreen = Color(0xFF30D158)
+val IosOrange = Color(0xFFFF9F0A)
+val IosRed = Color(0xFFFF453A)
+
+// --- iOS Grouped Light Counterpart ----------------------------------------------------------
+val LightBackground = Color(0xFFF2F2F7)
+val LightSurfaceGrouped = Color(0xFFFFFFFF)
+val LightSurfaceElevated = Color(0xFFE5E5EA)
+val LightFloatingBar = Color(0xEBFFFFFF)
+val LightFloatingBarBorder = Color(0x1F000000)
+val LightDivider = Color(0x14000000)
+val LightTextPrimary = Color(0xFF000000)
+val LightTextSecondary = Color(0xFF636368)
+val IosBlueLight = Color(0xFF005BB8)
+val IosGreenLight = Color(0xFF1A752E)
+val IosOrangeLight = Color(0xFFD97706)
+val IosRedLight = Color(0xFFC40013)
 
 /**
- * Dark counterpart of [LightColorScheme], used on Android versions without Dynamic Color and in the
- * dark half of the `@PreviewLightDark` pair (D-25).
+ * Semantic iOS-OLED tokens layered on top of Material 3 so surfaces remain pure OLED black / iOS
+ * grouped light even when Dynamic Color overrides the accent tint.
  */
+@Immutable
+data class TeldriveColors(
+    val background: Color,
+    val surfaceGrouped: Color,
+    val surfaceElevated: Color,
+    val floatingBar: Color,
+    val floatingBarBorder: Color,
+    val bottomScrim: Color,
+    val divider: Color,
+    val buttonBorder: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val accent: Color,
+    val accentOnElevated: Color,
+    val accentFill: Color,
+    val onAccent: Color,
+    val green: Color,
+    val orange: Color,
+    val red: Color,
+    val errorContainer: Color,
+    val onErrorContainer: Color,
+    val segmentedTrack: Color,
+    val segmentedThumb: Color,
+    val switchTrackUnchecked: Color,
+    val switchBorderUnchecked: Color,
+    val filterSelectedBg: Color,
+    val filterSelectedFg: Color,
+    val shimmerBase: Color,
+    val shimmerHighlight: Color,
+    val isDark: Boolean,
+)
+
+internal val OledTeldriveColors =
+    TeldriveColors(
+        background = OledBackground,
+        surfaceGrouped = OledSurfaceGrouped,
+        surfaceElevated = OledSurfaceElevated,
+        floatingBar = OledFloatingBar,
+        floatingBarBorder = OledFloatingBarBorder,
+        bottomScrim = Color(0xD9000000),
+        divider = OledDivider,
+        buttonBorder = Color(0x14FFFFFF),
+        textPrimary = OledTextPrimary,
+        textSecondary = OledTextSecondary,
+        accent = IosBlue,
+        accentOnElevated = Color(0xFF389BFF),
+        accentFill = IosBlueFillDark,
+        onAccent = Color.White,
+        green = IosGreen,
+        orange = IosOrange,
+        red = IosRed,
+        errorContainer = Color(0xFF2C1214),
+        onErrorContainer = Color(0xFFFFB4AB),
+        segmentedTrack = Color(0xFF0D0D0F),
+        segmentedThumb = OledSurfaceElevated,
+        switchTrackUnchecked = Color(0xFF39393D),
+        switchBorderUnchecked = Color(0xFF636366),
+        filterSelectedBg = OledTextPrimary,
+        filterSelectedFg = OledBackground,
+        shimmerBase = OledSurfaceElevated,
+        shimmerHighlight = Color(0xFF343438),
+        isDark = true,
+    )
+
+internal val LightTeldriveColors =
+    TeldriveColors(
+        background = LightBackground,
+        surfaceGrouped = LightSurfaceGrouped,
+        surfaceElevated = LightSurfaceElevated,
+        floatingBar = LightFloatingBar,
+        floatingBarBorder = LightFloatingBarBorder,
+        bottomScrim = Color(0xE6F2F2F7),
+        divider = LightDivider,
+        buttonBorder = Color(0x14000000),
+        textPrimary = LightTextPrimary,
+        textSecondary = LightTextSecondary,
+        accent = IosBlueLight,
+        accentOnElevated = IosBlueLight,
+        accentFill = IosBlueLight,
+        onAccent = Color.White,
+        green = IosGreenLight,
+        orange = IosOrangeLight,
+        red = IosRedLight,
+        errorContainer = Color(0xFFFFEAE8),
+        onErrorContainer = Color(0xFF9E000E),
+        segmentedTrack = LightSurfaceElevated,
+        segmentedThumb = LightSurfaceGrouped,
+        switchTrackUnchecked = Color(0xFFE9E9EA),
+        switchBorderUnchecked = Color(0xFF8E8E93),
+        filterSelectedBg = LightTextPrimary,
+        filterSelectedFg = LightSurfaceGrouped,
+        shimmerBase = LightSurfaceElevated,
+        shimmerHighlight = Color(0xFFF5F5FA),
+        isDark = false,
+    )
+
+internal val LocalTeldriveColors = staticCompositionLocalOf { OledTeldriveColors }
+
+/** iOS Grouped Light Material 3 scheme used for M3 controls, sheets, and dialogs. */
+val LightColorScheme =
+    lightColorScheme(
+        primary = IosBlueLight,
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE0F0FF),
+        onPrimaryContainer = Color(0xFF003266),
+        secondary = IosGreenLight,
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFDDF5E4),
+        onSecondaryContainer = Color(0xFF0B3B17),
+        tertiary = IosOrangeLight,
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFFFEED9),
+        onTertiaryContainer = Color(0xFF452400),
+        background = LightBackground,
+        onBackground = LightTextPrimary,
+        surface = LightBackground,
+        onSurface = LightTextPrimary,
+        surfaceVariant = LightSurfaceElevated,
+        onSurfaceVariant = LightTextSecondary,
+        surfaceContainerLowest = LightSurfaceGrouped,
+        surfaceContainerLow = LightSurfaceGrouped,
+        surfaceContainer = LightSurfaceGrouped,
+        surfaceContainerHigh = LightBackground,
+        surfaceContainerHighest = LightSurfaceElevated,
+        outline = Color(0xFFC7C7CC),
+        outlineVariant = Color(0xFFD1D1D6),
+        surfaceTint = Color.Transparent,
+        error = IosRedLight,
+        onError = Color.White,
+        errorContainer = Color(0xFFFFEAE8),
+        onErrorContainer = Color(0xFF9E000E),
+    )
+
+/** True OLED Dark Material 3 scheme used for M3 controls, sheets, and dialogs. */
 val DarkColorScheme =
     darkColorScheme(
-        primary = Color(0xFF8BCEFF),
-        onPrimary = Color(0xFF003450),
-        primaryContainer = Color(0xFF004B70),
-        onPrimaryContainer = Color(0xFFCBE6FF),
-        secondary = Color(0xFF4CDADA),
-        onSecondary = Color(0xFF003737),
-        secondaryContainer = Color(0xFF004F4F),
-        onSecondaryContainer = Color(0xFF6FF7F6),
-        tertiary = Color(0xFFACC7FF),
-        onTertiary = Color(0xFF143258),
-        tertiaryContainer = Color(0xFF2C4878),
-        onTertiaryContainer = Color(0xFFD8E2FF),
-        background = Color(0xFF101418),
-        onBackground = Color(0xFFE1E2E8),
-        surface = Color(0xFF101418),
-        onSurface = Color(0xFFE1E2E8),
-        surfaceVariant = Color(0xFF41474D),
-        onSurfaceVariant = Color(0xFFC1C7CE),
-        outline = Color(0xFF8B9198),
-        outlineVariant = Color(0xFF41474D),
-        error = Color(0xFFFFB4AB),
-        onError = Color(0xFF690005),
-        errorContainer = Color(0xFF93000A),
-        onErrorContainer = Color(0xFFFFDAD6),
+        primary = IosBlue,
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFF0D2847),
+        onPrimaryContainer = Color(0xFF99C8FF),
+        secondary = IosGreen,
+        onSecondary = Color.Black,
+        secondaryContainer = Color(0xFF0F361A),
+        onSecondaryContainer = Color(0xFF8EF0A6),
+        tertiary = IosOrange,
+        onTertiary = Color.Black,
+        tertiaryContainer = Color(0xFF3E2600),
+        onTertiaryContainer = Color(0xFFFFD085),
+        background = OledBackground,
+        onBackground = OledTextPrimary,
+        surface = OledBackground,
+        onSurface = OledTextPrimary,
+        surfaceVariant = OledSurfaceElevated,
+        onSurfaceVariant = OledTextSecondary,
+        surfaceContainerLowest = OledBackground,
+        surfaceContainerLow = OledSurfaceGrouped,
+        surfaceContainer = OledSurfaceGrouped,
+        surfaceContainerHigh = Color(0xFF1C1C1E),
+        surfaceContainerHighest = OledSurfaceElevated,
+        outline = Color(0xFF3A3A3C),
+        outlineVariant = Color(0xFF2C2C2E),
+        surfaceTint = Color.Transparent,
+        error = IosRed,
+        onError = Color.White,
+        errorContainer = Color(0xFF2C1214),
+        onErrorContainer = Color(0xFFFFB4AB),
     )

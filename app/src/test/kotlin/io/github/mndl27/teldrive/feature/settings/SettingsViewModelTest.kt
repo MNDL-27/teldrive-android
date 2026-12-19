@@ -139,6 +139,65 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test
+    fun verifySessionReportsActiveAccountAndInlineTransportFailure() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = """{"name":"Ada Lovelace","userName":"ada"}"""))
+            vm.verifySession()
+            val active = withTimeout(5_000) { vm.uiState.first { it.feedback != null } }
+            assertEquals(SettingsSessionFeedback.SessionActive("Ada Lovelace"), active.feedback)
+            val okRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("/api/v1/me", okRequest.target)
+            assertEquals("key", okRequest.headers["X-Api-Key"])
+
+            server.enqueue(MockResponse(code = 503))
+            vm.verifySession()
+            val failed =
+                withTimeout(5_000) {
+                    vm.uiState.first { it.feedback == SettingsSessionFeedback.VerifyFailed }
+                }
+            assertEquals(SettingsSessionFeedback.VerifyFailed, failed.feedback)
+            assertEquals(profile, session.requestSnapshot()?.profile)
+        }
+    }
+
+    @Test
+    fun legacyVerifySessionReportsAccountAndMovesToLoginOn401() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile =
+                ServerProfile(
+                    baseUrl = server.url("/").toString(),
+                    updatedAtEpochMs = 1,
+                    apiFamily = ServerApiFamily.Legacy183,
+                )
+            val vm =
+                signedIn(
+                    profile,
+                    Credential.LegacySessionCookie("session", server.url("/").originKey()),
+                )
+
+            server.enqueue(MockResponse(body = "{}"))
+            server.enqueue(MockResponse(body = """{"name":"","userName":"alex"}"""))
+            vm.verifySession()
+            val active = withTimeout(5_000) { vm.uiState.first { it.feedback != null } }
+            assertEquals(SettingsSessionFeedback.SessionActive("alex"), active.feedback)
+
+            server.enqueue(MockResponse(code = 401))
+            vm.verifySession()
+            withTimeout(5_000) {
+                assertEquals(
+                    SessionState.NeedsAuth(profile, true),
+                    session.sessionState.first { it is SessionState.NeedsAuth },
+                )
+            }
+        }
+    }
+
     private suspend fun signedIn(
         profile: ServerProfile,
         credential: Credential,

@@ -2,6 +2,7 @@ package io.github.mndl27.teldrive.core.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,14 +23,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
 import androidx.core.text.TextDirectionHeuristicsCompat
+import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 
 @Composable
 internal fun ServerFlowLayout(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Scaffold(modifier = modifier.fillMaxSize(), contentWindowInsets = WindowInsets.safeDrawing) {
-        insets ->
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = TeldriveTheme.colors.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { insets ->
         Column(
             modifier =
                 Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding(),
@@ -40,7 +46,7 @@ internal fun ServerFlowLayout(
                     Modifier.widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
+                        .padding(contentPadding),
                 content = content,
             )
         }
