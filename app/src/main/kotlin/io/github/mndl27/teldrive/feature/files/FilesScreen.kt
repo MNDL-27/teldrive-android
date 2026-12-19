@@ -1779,9 +1779,7 @@ private fun FileDetails(entry: DriveEntry) {
         }
         entry.parentId
             ?.takeIf { it.isNotBlank() }
-            ?.let { location ->
-                add(stringResource(R.string.files_detail_location) to location)
-            }
+            ?.let { location -> add(stringResource(R.string.files_detail_location) to location) }
     }
 
     OledGroupedCard(containerColor = TeldriveTheme.colors.surfaceGrouped) {
