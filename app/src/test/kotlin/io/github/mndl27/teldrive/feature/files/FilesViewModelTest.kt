@@ -751,12 +751,14 @@ class FilesViewModelTest {
             vm.awaitState { it.entries.map { e -> e.id } == listOf("nested-1") }
             checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
 
-            vm.onSearchScopeChanged(SearchScope.ThisFolder)
             server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
-            vm.onSearchChanged("abc")
-            vm.awaitState { it.query.search == "abc" && !it.isLoading }
+            vm.onSearchScopeChanged(SearchScope.ThisFolder)
+            vm.awaitState {
+                it.query.scope == SearchScope.ThisFolder && it.entries.size == 2 && !it.isLoading
+            }
             val scopedRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("find", scopedRequest.url.queryParameter("operation"))
+            assertEquals("nested", scopedRequest.url.queryParameter("query"))
             assertEquals("root-folder-id", scopedRequest.url.queryParameter("parentId"))
         }
     }

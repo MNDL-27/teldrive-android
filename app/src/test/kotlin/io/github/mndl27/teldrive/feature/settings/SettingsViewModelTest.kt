@@ -146,7 +146,14 @@ class SettingsViewModelTest {
             val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
             val vm = signedIn(profile, Credential.ApiKey("key"))
 
-            server.enqueue(MockResponse(body = """{"name":"Ada Lovelace","userName":"ada"}"""))
+            server.enqueue(
+                MockResponse(
+                    body =
+                        """{"userId":1,"premium":false,"role":"owner","capabilities":[],""" +
+                            """"createdAt":"2026-12-10T00:00:00Z",""" +
+                            """"displayName":"Ada Lovelace","username":"ada"}""",
+                ),
+            )
             vm.verifySession()
             val active = withTimeout(5_000) { vm.uiState.first { it.feedback != null } }
             assertEquals(SettingsSessionFeedback.SessionActive("Ada Lovelace"), active.feedback)
