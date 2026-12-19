@@ -532,7 +532,7 @@ private fun ServerConnectionHeroCard(
         ) {
             Text(
                 text = authMethodLabel,
-                modifier = Modifier.padding(vertical = 8.dp, end = 12.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp, end = 12.dp),
                 style = type.bodySecondary,
                 color = colors.textSecondary,
             )

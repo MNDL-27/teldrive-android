@@ -203,7 +203,7 @@ internal fun <T> IosSegmentedControl(
         // Transparent >=48dp interactive slots preserve the compact 32dp track visually while
         // keeping every segment easy to tap and individually focusable in TalkBack.
         Row(
-            modifier = Modifier.fillMaxWidth().height(hitHeight).semantics { selectableGroup() },
+            modifier = Modifier.fillMaxWidth().height(hitHeight).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             options.forEach { option ->
@@ -448,7 +448,7 @@ internal fun ShimmerPlaceholderRow(
             )
             Box(
                 modifier =
-                    Modifier.fillMaxWidth(subtitleFraction)
+                    Modifier.fillMaxWidth(subtitleWidthFraction)
                         .height(10.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(brush),
