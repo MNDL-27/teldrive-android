@@ -66,6 +66,10 @@ jobs:
           fi
 
           case "$distribution_url" in
+            https://services.gradle.org/distributions/gradle-9.9.4-bin.zip)
+              expected_zip_sha256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
+              expected_jar_sha256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
+              ;;
             https://services.gradle.org/distributions/gradle-9.9.1-bin.zip)
               expected_zip_sha256="d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228"
               expected_jar_sha256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
