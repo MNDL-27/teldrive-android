@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mndl27.teldrive.core.storage.ThemeMode
 import io.github.mndl27.teldrive.core.storage.UserSettings
@@ -29,10 +30,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as TeldriveApp).container
         setContent {
+            val settingsFlow =
+                remember(container) {
+                    container.settingsStore.settings.catch { emit(UserSettings()) }
+                }
             val settings by
-                container.settingsStore.settings
-                    .catch { emit(UserSettings()) }
-                    .collectAsStateWithLifecycle(initialValue = UserSettings())
+                settingsFlow.collectAsStateWithLifecycle(initialValue = UserSettings())
             val systemDark = isSystemInDarkTheme()
             val darkTheme =
                 when (settings.themeMode) {
