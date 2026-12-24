@@ -5,9 +5,13 @@ import io.github.mndl27.teldrive.core.network.HostClassifier
 import io.github.mndl27.teldrive.core.network.interceptors.CleartextConsentRequiredException
 import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.AuthResult
+import io.github.mndl27.teldrive.data.model.DriveCategory
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
+import io.github.mndl27.teldrive.data.model.FolderQuery
+import io.github.mndl27.teldrive.data.model.SearchScope
+import io.github.mndl27.teldrive.data.model.SortField
 import io.github.mndl27.teldrive.data.remote.LegacyFileEntry
 import io.github.mndl27.teldrive.data.remote.LegacyFilesApi
 import io.github.mndl27.teldrive.data.remote.forProfile
@@ -24,12 +28,17 @@ import okhttp3.ResponseBody
 import retrofit2.Retrofit
 
 /**
- * File listing and download streams for Teldrive 1.8.3 (`Legacy183`).
+ * File listing, search, and download streams for Teldrive 1.8.3 (`Legacy183`).
  *
- * Listing is page-based (`GET /api/files`): root is requested with `path=/` and nested folders with
- * `parentId=<id>` (`parentId=nil` is only honored by the find operation and must never be sent for
- * listing). Downloads stream from `GET /api/files/{id}/{name}?download=1`; the scoped
- * `access_token` cookie is attached exclusively by the existing `AuthInterceptor`.
+ * The default [FolderQuery] browses page-based (`GET /api/files`): root is requested with `path=/`
+ * and nested folders with `parentId=<id>`. Sort/category-only changes keep that same `path=/` root
+ * listing (`operation=find` with no `parentId`); using `parentId=nil` there would return the
+ * drive's literal root row instead. Direct-child root text search uses the root folder id learned
+ * from the listing's `parentId` values when available (or `nil` as a fallback), while whole-drive
+ * text search uses `operation=find&deepSearch=true&path=/` with no parent narrowing. `searchType`
+ * is never sent, so the server defaults to text matching. Downloads stream from `GET
+ * /api/files/{id}/{name}?download=1`; the scoped `access_token` cookie is attached exclusively by
+ * the existing `AuthInterceptor`.
  */
 class LegacyFileRepository(
     createAuthenticatedRetrofit: () -> Retrofit,
@@ -43,17 +52,45 @@ class LegacyFileRepository(
     override suspend fun listFolder(
         folderId: String?,
         pageToken: String?,
+        query: FolderQuery,
         profileGeneration: Long?,
     ): AuthResult<FilePage> =
         authenticatedCall({ AuthResult.Failure(it) }) {
+            // A non-default query switches to `operation=find`; sort/category-only changes
+            // retain the root `path=/` listing. `parentId=nil` is reserved for root text
+            // search when no root folder id was learned from the listing.
+            val searching = !query.isDefault
+            val searchText = query.search.takeIf { it.isNotBlank() }
+            val categories = query.categories.takeIf { it.isNotEmpty() }?.map(DriveCategory::wire)
             val page = pageToken?.toIntOrNull()?.takeIf { it >= 1 } ?: 1
+            // Whole-drive text search uses the server's recursive CTE: deepSearch=true
+            // with path=/ includes the entire drive, folders included. Sort/category-only
+            // changes deliberately stay in the current folder and never trigger this scope.
+            val wholeDriveSearch =
+                query.search.isNotBlank() && query.scope == SearchScope.WholeDrive
+            // path=/ preserves the existing root listing for sort/category-only changes.
+            // parentId=nil is needed only for direct-child *text search* at root; using it
+            // for sort/category would return the drive's literal "root" entry instead.
+            val rootSearchUsesPath = folderId == null && searchText == null
             val response =
                 api<LegacyFilesApi>(profileGeneration)
                     .listFiles(
-                        path = ROOT_PATH.takeIf { folderId == null },
-                        parentId = folderId,
+                        operation = if (searching) FIND_OPERATION else LIST_OPERATION,
+                        path = if (wholeDriveSearch || rootSearchUsesPath) ROOT_PATH else null,
+                        deepSearch = if (wholeDriveSearch) true else null,
+                        parentId =
+                            when {
+                                wholeDriveSearch -> null
+                                searching && folderId == null && searchText != null ->
+                                    ROOT_PARENT_ID
+                                else -> folderId
+                            },
+                        query = searchText,
+                        category = categories,
                         page = page,
                         limit = PAGE_LIMIT,
+                        sort = query.sortField.toWireSort(),
+                        order = if (query.ascending) ORDER_ASC else ORDER_DESC,
                     )
             response.errorBody()?.close()
             val body = response.body()
@@ -98,6 +135,13 @@ class LegacyFileRepository(
             encrypted = encrypted == true,
         )
     }
+
+    private fun SortField.toWireSort(): String =
+        when (this) {
+            SortField.Name -> "name"
+            SortField.UpdatedAt -> "updatedAt"
+            SortField.Size -> "size"
+        }
 
     private suspend fun <T> authenticatedCall(
         onFailure: (AuthFailure) -> T,
@@ -153,6 +197,11 @@ class LegacyFileRepository(
     private companion object {
         const val PAGE_LIMIT = 100
         const val ROOT_PATH = "/"
+        const val ROOT_PARENT_ID = "nil"
+        const val LIST_OPERATION = "list"
+        const val FIND_OPERATION = "find"
+        const val ORDER_ASC = "asc"
+        const val ORDER_DESC = "desc"
         const val FOLDER_TYPE = "folder"
     }
 }

@@ -1,8 +1,10 @@
 package io.github.mndl27.teldrive.feature.setup
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,19 +12,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,7 +46,9 @@ import io.github.mndl27.teldrive.BuildConfig
 import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.UrlValidationError
+import io.github.mndl27.teldrive.core.ui.OledGroupedCard
 import io.github.mndl27.teldrive.core.ui.ServerFlowLayout
+import io.github.mndl27.teldrive.core.ui.SettingsIconBadge
 import io.github.mndl27.teldrive.core.ui.announceChanges
 import io.github.mndl27.teldrive.core.ui.isolatedUrl
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
@@ -56,54 +64,75 @@ internal fun ServerSetupScreen(
     onCancel: () -> Unit = {},
     onConfirm: () -> Unit = {},
 ) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     ServerFlowLayout(modifier) {
         val edit = uiState.isEdit
+        SettingsIconBadge(
+            iconRes = R.drawable.ic_cloud_server,
+            backgroundColor = colors.accentFill,
+            iconTint = colors.onAccent,
+            size = 48.dp,
+            cornerRadius = 12.dp,
+            iconSize = 26.dp,
+        )
+        Spacer(Modifier.height(16.dp))
         Text(
-            stringResource(if (edit) R.string.setup_edit_title else R.string.setup_title),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
+            text = stringResource(if (edit) R.string.setup_edit_title else R.string.setup_title),
+            modifier = Modifier.semantics { heading() },
+            style = type.largeTitle,
+            color = colors.textPrimary,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            stringResource(if (edit) R.string.setup_edit_helper else R.string.setup_helper),
+            text = stringResource(if (edit) R.string.setup_edit_helper else R.string.setup_helper),
             style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
         )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(24.dp))
 
         val errorText = uiState.inlineError?.let { setupErrorMessage(it) }
         val label = stringResource(R.string.setup_server_url)
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            OutlinedTextField(
-                value = uiState.rawInput,
-                onValueChange = onUrlChanged,
-                modifier =
-                    Modifier.fillMaxWidth().semantics { if (errorText != null) error(errorText) },
-                enabled = !uiState.isSaving,
-                label = { Text(label) },
-                isError = uiState.inlineError is SetupInlineError.Validation,
-                textStyle =
-                    MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                singleLine = true,
-                keyboardOptions =
-                    KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onConnect() }),
-            )
-        }
+        OutlinedTextField(
+            value = uiState.rawInput,
+            onValueChange = onUrlChanged,
+            modifier =
+                Modifier.fillMaxWidth().semantics { if (errorText != null) error(errorText) },
+            enabled = !uiState.isSaving,
+            label = { Text(label) },
+            isError = uiState.inlineError is SetupInlineError.Validation,
+            shape = RoundedCornerShape(14.dp),
+            colors =
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.surfaceGrouped,
+                    unfocusedContainerColor = colors.surfaceGrouped,
+                    disabledContainerColor = colors.surfaceGrouped,
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.divider,
+                    errorBorderColor = colors.red,
+                    cursorColor = colors.accent,
+                ),
+            textStyle = type.bodyPrimary.copy(textDirection = TextDirection.Ltr),
+            singleLine = true,
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onConnect() }),
+        )
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         uiState.normalizedPreview?.let { url ->
             Text(
-                stringResource(R.string.setup_preview, url.isolatedUrl(isRtl)),
-                Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stringResource(R.string.setup_preview, url.isolatedUrl(isRtl)),
+                modifier = Modifier.padding(top = 6.dp),
+                style = type.monoMeta.copy(textDirection = TextDirection.Ltr),
+                color = colors.textSecondary,
             )
         }
         if (errorText != null) {
             Text(
-                errorText,
-                Modifier.padding(top = 4.dp).announceChanges(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                text = errorText,
+                modifier = Modifier.padding(top = 6.dp).announceChanges(),
+                style = type.bodySecondary,
+                color = colors.red,
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -123,19 +152,28 @@ private fun ConnectionActions(
     onConnect: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val colors = TeldriveTheme.colors
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Button(
             onClick = onConnect,
             enabled = state.isConnectEnabled,
+            shape = CircleShape,
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = colors.accentFill,
+                    contentColor = colors.onAccent,
+                    disabledContainerColor = colors.surfaceElevated,
+                    disabledContentColor = colors.textSecondary,
+                ),
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) {
             if (state.isProbing) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp).clearAndSetSemantics {},
-                    color = MaterialTheme.colorScheme.primary,
+                    color = LocalContentColor.current,
                     strokeWidth = 2.dp,
                 )
                 Spacer(Modifier.width(8.dp))
@@ -152,7 +190,11 @@ private fun ConnectionActions(
         }
         if (state.isProbing) {
             val cancelDescription = stringResource(R.string.setup_cancel_cd)
-            TextButton(onClick = onCancel, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+            TextButton(
+                onClick = onCancel,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
                 Text(
                     stringResource(R.string.setup_cancel),
                     Modifier.clearAndSetSemantics { contentDescription = cancelDescription },
@@ -164,20 +206,46 @@ private fun ConnectionActions(
 
 @Composable
 private fun SetupDecisionCard(decision: PendingDecision, onConfirm: () -> Unit) {
+    val colors = TeldriveTheme.colors
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Card(
-        modifier = Modifier.fillMaxWidth().announceChanges(),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
+    val isRedirect = decision is PendingDecision.RedirectPrompt
+    val badgeColor = if (isRedirect) colors.accentFill else colors.orange
+    val badgeIcon = if (isRedirect) R.drawable.ic_cloud_server else R.drawable.ic_warning
+    val badgeTint = if (isRedirect) colors.onAccent else Color.White
+    OledGroupedCard(
+        modifier = Modifier.announceChanges(),
+        border = BorderStroke(0.5.dp, badgeColor.copy(alpha = 0.4f)),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SettingsIconBadge(
+                    iconRes = badgeIcon,
+                    backgroundColor = badgeColor,
+                    iconTint = badgeTint,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            when (decision) {
+                                is PendingDecision.PublicCleartextConsent ->
+                                    R.string.setup_cleartext_title
+                                is PendingDecision.CompatibilityWarning ->
+                                    if (decision.isDegraded) R.string.setup_degraded_title
+                                    else R.string.setup_unknown_title
+                                is PendingDecision.RedirectPrompt -> R.string.setup_redirect_title
+                            },
+                        ),
+                    style = TeldriveTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                )
+            }
             when (decision) {
                 is PendingDecision.PublicCleartextConsent ->
                     WarningReason(
-                        stringResource(R.string.setup_cleartext_title),
+                        null,
                         stringResource(
                             R.string.setup_cleartext_body,
                             decision.normalized.baseUrl.isolatedUrl(isRtl),
@@ -186,30 +254,38 @@ private fun SetupDecisionCard(decision: PendingDecision, onConfirm: () -> Unit) 
                 is PendingDecision.CompatibilityWarning -> {
                     if (decision.isDegraded)
                         WarningReason(
-                            stringResource(R.string.setup_degraded_title),
+                            null,
                             stringResource(R.string.setup_degraded_body),
                         )
                     if (decision.isUnknownVersion)
                         WarningReason(
-                            stringResource(R.string.setup_unknown_title),
+                            if (decision.isDegraded) stringResource(R.string.setup_unknown_title)
+                            else null,
                             stringResource(R.string.setup_unknown_body),
                         )
                 }
                 is PendingDecision.RedirectPrompt ->
                     WarningReason(
-                        stringResource(R.string.setup_redirect_title),
+                        null,
                         stringResource(
                             R.string.setup_redirect_body,
                             decision.suggestedUrl.isolatedUrl(isRtl),
                         ),
                     )
             }
-            Button(onClick = onConfirm, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+            Button(
+                onClick = onConfirm,
+                shape = CircleShape,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = colors.accentFill,
+                        contentColor = colors.onAccent,
+                    ),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
                 Text(
                     stringResource(
-                        if (decision is PendingDecision.RedirectPrompt)
-                            R.string.setup_redirect_action
-                        else R.string.setup_continue,
+                        if (isRedirect) R.string.setup_redirect_action else R.string.setup_continue,
                     ),
                 )
             }
@@ -218,10 +294,17 @@ private fun SetupDecisionCard(decision: PendingDecision, onConfirm: () -> Unit) 
 }
 
 @Composable
-private fun WarningReason(title: String, body: String) {
+private fun WarningReason(title: String?, body: String) {
+    val colors = TeldriveTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Text(body, style = MaterialTheme.typography.bodyMedium)
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textPrimary,
+            )
+        }
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
     }
 }
 

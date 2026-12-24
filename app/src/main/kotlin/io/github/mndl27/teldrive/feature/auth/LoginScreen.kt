@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,28 +23,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -51,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -68,6 +66,8 @@ import io.github.mndl27.teldrive.R
 import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.core.ui.InlineProgress
+import io.github.mndl27.teldrive.core.ui.IosSegmentedControl
+import io.github.mndl27.teldrive.core.ui.OledGroupedCard
 import io.github.mndl27.teldrive.core.ui.QrMatrix
 import io.github.mndl27.teldrive.core.ui.ServerFlowLayout
 import io.github.mndl27.teldrive.core.ui.ServerSummary
@@ -87,82 +87,97 @@ internal fun LoginScreen(
     onChangeServer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     ServerFlowLayout(modifier) {
         Text(
-            stringResource(R.string.login_title),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
+            text = stringResource(R.string.login_title),
+            modifier = Modifier.semantics { heading() },
+            style = type.largeTitle,
+            color = colors.textPrimary,
         )
         Spacer(Modifier.height(16.dp))
         if (uiState.showSessionExpiredNotice) {
-            SessionNotice(stringResource(R.string.login_session_expired))
+            SessionNotice(stringResource(R.string.login_session_expired), isError = true)
             Spacer(Modifier.height(16.dp))
         }
         ServerSummary(uiState.profile.baseUrl, uiState.profile.lastVerifiedVersion) {
-            OutlinedButton(onChangeServer, Modifier.defaultMinSize(minHeight = 48.dp)) {
+            OutlinedButton(
+                onClick = onChangeServer,
+                shape = CircleShape,
+                border = BorderStroke(0.5.dp, colors.divider),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.surfaceElevated,
+                        contentColor = colors.accentOnElevated,
+                    ),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
                 Text(stringResource(R.string.setup_edit_title))
             }
         }
-        Spacer(Modifier.height(24.dp))
-        LoginTabs(
-            uiState.selectedTab,
-            availableTabs =
-                if (uiState.profile.apiFamily == ServerApiFamily.Modern)
-                    listOf(LoginTab.Telegram, LoginTab.PhoneCode, LoginTab.KeyOrToken)
-                else listOf(LoginTab.Telegram, LoginTab.PhoneCode),
-            enabled = !uiState.personalState.isVerifying,
-            onSelect = model::selectTab,
-        )
-        Spacer(Modifier.height(16.dp))
-        when (uiState.selectedTab) {
-            LoginTab.Telegram -> TelegramSignIn(uiState.qrState, uiState.profile.baseUrl, model)
-            LoginTab.PhoneCode -> PhoneSignIn(uiState.phoneState, model)
-            LoginTab.KeyOrToken ->
-                PersonalSignIn(
-                    uiState.personalState,
-                    model::selectPersonalType,
-                    model::onPersonalSecretChanged,
-                    model::togglePersonalSecretVisibility,
-                    model::submitPersonalCredential,
-                )
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun LoginTabs(
-    selected: LoginTab,
-    availableTabs: List<LoginTab>,
-    enabled: Boolean,
-    onSelect: (LoginTab) -> Unit,
-) {
-    PrimaryTabRow(selectedTabIndex = availableTabs.indexOf(selected).coerceAtLeast(0)) {
-        availableTabs.forEach { tab ->
-            val label =
+        Spacer(Modifier.height(20.dp))
+        val availableTabs =
+            if (uiState.profile.apiFamily == ServerApiFamily.Modern) {
+                listOf(LoginTab.Telegram, LoginTab.PhoneCode, LoginTab.KeyOrToken)
+            } else {
+                listOf(LoginTab.Telegram, LoginTab.PhoneCode)
+            }
+        val tabLabels = availableTabs.associateWith { tab ->
+            stringResource(
                 when (tab) {
                     LoginTab.Telegram -> R.string.login_telegram
                     LoginTab.PhoneCode -> R.string.login_phone_code
                     LoginTab.KeyOrToken -> R.string.login_key_or_token
-                }
-            Tab(
-                selected = selected == tab,
-                onClick = { onSelect(tab) },
-                enabled = enabled,
-                text = { Text(stringResource(label), maxLines = 2) },
+                },
             )
+        }
+        IosSegmentedControl(
+            options = availableTabs,
+            selected = uiState.selectedTab,
+            onSelect = model::selectTab,
+            label = { tab -> tabLabels[tab].orEmpty() },
+            enabled = !uiState.personalState.isVerifying,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(16.dp))
+        OledGroupedCard {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                when (uiState.selectedTab) {
+                    LoginTab.Telegram ->
+                        TelegramSignIn(uiState.qrState, uiState.profile.baseUrl, model)
+                    LoginTab.PhoneCode -> PhoneSignIn(uiState.phoneState, model)
+                    LoginTab.KeyOrToken ->
+                        PersonalSignIn(
+                            uiState.personalState,
+                            model::selectPersonalType,
+                            model::onPersonalSecretChanged,
+                            model::togglePersonalSecretVisibility,
+                            model::submitPersonalCredential,
+                        )
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun TelegramSignIn(state: QrLoginUiState, baseUrl: String, model: LoginViewModel) {
-    val type = MaterialTheme.typography
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when (state) {
             QrLoginUiState.Idle -> {
-                Text(stringResource(R.string.login_telegram_heading), style = type.labelLarge)
-                Text(stringResource(R.string.login_telegram_help), style = type.bodyMedium)
+                Text(
+                    stringResource(R.string.login_telegram_heading),
+                    style = type.titleMedium,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    stringResource(R.string.login_telegram_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
                 SignInButton(stringResource(R.string.login_telegram_start), model::startQrSignIn)
             }
             QrLoginUiState.Connecting ->
@@ -213,37 +228,60 @@ private fun QrReady(
     onLinkCopied: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val type = MaterialTheme.typography
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     // Telegram on Android deliberately refuses to approve a tg://login link from the
     // same device, so QR sign-in needs a second screen to scan. Same-device users
     // should use the Phone code tab instead.
-    Text(stringResource(R.string.login_telegram_scan_or), style = type.labelLarge)
+    Text(
+        stringResource(R.string.login_telegram_scan_or),
+        style = type.titleMedium,
+        color = colors.textPrimary,
+    )
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TelegramQrCode(qr.matrix) }
     val status =
         if (qr.isScanning) R.string.login_telegram_scanning else R.string.login_telegram_waiting
     InlineProgress(stringResource(status))
     Text(
         stringResource(R.string.login_telegram_scan_tip),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = type.bodySmall,
+        color = colors.textSecondary,
+        style = type.bodySecondary,
     )
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         OutlinedButton(
             onClick = { if (!launchTelegramScanner(context)) onMissingClient() },
+            shape = CircleShape,
+            border = BorderStroke(0.5.dp, colors.divider),
+            colors =
+                ButtonDefaults.outlinedButtonColors(
+                    containerColor = colors.surfaceElevated,
+                    contentColor = colors.accentOnElevated,
+                ),
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) {
             Text(stringResource(R.string.login_telegram_open_scanner))
         }
         OutlinedButton(
             onClick = { if (copyLoginLink(context, qr.qrUrl)) onLinkCopied(qr.qrUrl) },
+            shape = CircleShape,
+            border = BorderStroke(0.5.dp, colors.divider),
+            colors =
+                ButtonDefaults.outlinedButtonColors(
+                    containerColor = colors.surfaceElevated,
+                    contentColor = colors.accentOnElevated,
+                ),
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) {
             Text(stringResource(R.string.login_copy_link))
         }
-        TextButton(onCancel, Modifier.defaultMinSize(minHeight = 48.dp)) {
+        TextButton(
+            onCancel,
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) {
             Text(stringResource(R.string.login_cancel))
         }
     }
@@ -251,29 +289,30 @@ private fun QrReady(
         Text(
             stringResource(R.string.login_link_copied),
             Modifier.announceChanges(),
-            style = type.bodySmall,
+            style = type.bodySecondary,
+            color = colors.green,
         )
     }
     if (qr.missingTelegramClient) {
-        val colors = MaterialTheme.colorScheme
-        Card(
-            modifier = Modifier.fillMaxWidth().announceChanges(),
-            colors =
-                CardDefaults.cardColors(
-                    containerColor = colors.surfaceVariant,
-                    contentColor = colors.onSurfaceVariant,
-                ),
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surfaceElevated)
+                    .padding(16.dp)
+                    .announceChanges(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.login_telegram_missing),
-                    style = type.labelLarge,
-                )
-                Text(
-                    stringResource(R.string.login_telegram_missing_help),
-                    style = type.bodyMedium,
-                )
-            }
+            Text(
+                stringResource(R.string.login_telegram_missing),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textPrimary,
+            )
+            Text(
+                stringResource(R.string.login_telegram_missing_help),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
         }
     }
 }
@@ -283,8 +322,9 @@ private fun TelegramQrCode(matrix: QrMatrix) {
     val description = stringResource(R.string.login_telegram_qr)
     Surface(
         modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth().aspectRatio(1f),
+        shape = RoundedCornerShape(18.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.5.dp, Color(0x1F000000)),
     ) {
         Canvas(
             Modifier.fillMaxSize().padding(16.dp).semantics {
@@ -323,13 +363,19 @@ private fun TwoFactorForm(
     isSubmitting: Boolean,
     inlineError: AuthFailure?,
 ) {
-    val type = MaterialTheme.typography
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     Text(
         stringResource(R.string.login_two_factor_title),
         Modifier.announceChanges(),
-        style = type.labelLarge,
+        style = type.titleMedium,
+        color = colors.textPrimary,
     )
-    Text(stringResource(R.string.login_two_factor_help), style = type.bodyMedium)
+    Text(
+        stringResource(R.string.login_two_factor_help),
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.textSecondary,
+    )
     SecretField(
         password,
         onPasswordChanged,
@@ -363,44 +409,53 @@ private fun TwoFactorForm(
 
 @Composable
 private fun PhoneSignIn(state: PhoneLoginUiState, model: LoginViewModel) {
-    val type = MaterialTheme.typography
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when (state) {
             is PhoneLoginUiState.EnterPhone -> {
-                Text(stringResource(R.string.login_phone_heading), style = type.labelLarge)
-                Text(stringResource(R.string.login_phone_help), style = type.bodyMedium)
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    OutlinedTextField(
-                        value = state.number,
-                        onValueChange = model::onPhoneNumberChanged,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.isSending,
-                        label = { Text(stringResource(R.string.login_phone_number)) },
-                        isError = state.inlineError != null,
-                        singleLine = true,
-                        textStyle = type.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Phone,
-                                imeAction = ImeAction.Done,
-                            ),
-                        keyboardActions = KeyboardActions(onDone = { model.submitPhoneNumber() }),
-                        supportingText = {
-                            if (state.inlineError != null) {
-                                Text(
-                                    stringResource(phoneNumberError(state.inlineError)),
-                                    Modifier.announceChanges(),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            } else {
-                                Text(
-                                    stringResource(R.string.login_phone_helper),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                    )
-                }
+                Text(
+                    stringResource(R.string.login_phone_heading),
+                    style = type.titleMedium,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    stringResource(R.string.login_phone_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                OutlinedTextField(
+                    value = state.number,
+                    onValueChange = model::onPhoneNumberChanged,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isSending,
+                    label = { Text(stringResource(R.string.login_phone_number)) },
+                    isError = state.inlineError != null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = loginTextFieldColors(),
+                    textStyle = type.bodyPrimary.copy(textDirection = TextDirection.Ltr),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Done,
+                        ),
+                    keyboardActions = KeyboardActions(onDone = { model.submitPhoneNumber() }),
+                    supportingText = {
+                        if (state.inlineError != null) {
+                            Text(
+                                stringResource(phoneNumberError(state.inlineError)),
+                                Modifier.announceChanges(),
+                                color = colors.red,
+                            )
+                        } else {
+                            Text(
+                                stringResource(R.string.login_phone_helper),
+                                color = colors.textSecondary,
+                            )
+                        }
+                    },
+                )
                 SignInButton(
                     stringResource(R.string.login_phone_send),
                     model::submitPhoneNumber,
@@ -409,40 +464,45 @@ private fun PhoneSignIn(state: PhoneLoginUiState, model: LoginViewModel) {
                 )
             }
             is PhoneLoginUiState.EnterCode -> {
-                Text(stringResource(R.string.login_phone_code_title), style = type.labelLarge)
+                Text(
+                    stringResource(R.string.login_phone_code_title),
+                    style = type.titleMedium,
+                    color = colors.textPrimary,
+                )
                 Text(
                     stringResource(R.string.login_phone_code_help, state.phoneNumber),
-                    style = type.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
                 )
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    OutlinedTextField(
-                        value = state.code,
-                        onValueChange = model::onPhoneCodeChanged,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.isSubmitting,
-                        label = { Text(stringResource(R.string.login_phone_code_label)) },
-                        isError = state.inlineError != null,
-                        singleLine = true,
-                        textStyle = type.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done,
-                            ),
-                        keyboardActions = KeyboardActions(onDone = { model.submitPhoneCode() }),
-                        supportingText = {
-                            if (state.inlineError != null) {
-                                Text(
-                                    stringResource(phoneCodeError(state.inlineError)),
-                                    Modifier.announceChanges(),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        },
-                    )
-                }
+                OutlinedTextField(
+                    value = state.code,
+                    onValueChange = model::onPhoneCodeChanged,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isSubmitting,
+                    label = { Text(stringResource(R.string.login_phone_code_label)) },
+                    isError = state.inlineError != null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = loginTextFieldColors(),
+                    textStyle = type.bodyPrimary.copy(textDirection = TextDirection.Ltr),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                    keyboardActions = KeyboardActions(onDone = { model.submitPhoneCode() }),
+                    supportingText = {
+                        if (state.inlineError != null) {
+                            Text(
+                                stringResource(phoneCodeError(state.inlineError)),
+                                Modifier.announceChanges(),
+                                color = colors.red,
+                            )
+                        }
+                    },
+                )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SignInButton(
@@ -454,6 +514,7 @@ private fun PhoneSignIn(state: PhoneLoginUiState, model: LoginViewModel) {
                     )
                     TextButton(
                         onClick = model::resendPhoneCode,
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         enabled = !state.isSubmitting,
                     ) {
@@ -467,6 +528,7 @@ private fun PhoneSignIn(state: PhoneLoginUiState, model: LoginViewModel) {
                     }
                     TextButton(
                         onClick = model::useDifferentPhoneNumber,
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         enabled = !state.isSubmitting,
                     ) {
@@ -507,7 +569,6 @@ private fun phoneCodeError(error: AuthFailure): Int =
     }
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 private fun PersonalSignIn(
     state: PersonalCredentialUiState,
     onTypeSelected: (PersonalCredentialType) -> Unit,
@@ -515,49 +576,49 @@ private fun PersonalSignIn(
     onToggleVisibility: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    val type = MaterialTheme.typography
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     val apiKey = state.type == PersonalCredentialType.ApiKey
+    val apiKeyLabel = stringResource(R.string.login_api_key_option)
+    val bearerLabel = stringResource(R.string.login_bearer_option)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.login_personal_heading), style = type.labelLarge)
-        Text(stringResource(R.string.login_personal_help), style = type.bodyMedium)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            PersonalCredentialType.entries.forEachIndexed { index, option ->
-                val label =
-                    if (option == PersonalCredentialType.ApiKey) R.string.login_api_key_option
-                    else R.string.login_bearer_option
-                SegmentedButton(
-                    selected = state.type == option,
-                    onClick = { onTypeSelected(option) },
-                    enabled = !state.isVerifying,
-                    shape =
-                        SegmentedButtonDefaults.itemShape(
-                            index,
-                            PersonalCredentialType.entries.size,
-                        ),
-                ) {
-                    Text(stringResource(label), maxLines = 2)
-                }
-            }
-        }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            SecretField(
-                state.secret,
-                onSecretChanged,
-                stringResource(if (apiKey) R.string.login_api_key else R.string.login_bearer),
-                state.isSecretVisible,
-                onToggleVisibility,
-                onSubmit,
-                enabled = !state.isVerifying,
-                error = state.inlineError?.let { stringResource(personalError(it, apiKey)) },
-                showDescription = stringResource(R.string.login_show_credential),
-                hideDescription = stringResource(R.string.login_hide_credential),
-                helper =
-                    stringResource(
-                        if (apiKey) R.string.login_api_key_header else R.string.login_bearer_header,
-                    ),
-                forceLtr = true,
-            )
-        }
+        Text(
+            stringResource(R.string.login_personal_heading),
+            style = type.titleMedium,
+            color = colors.textPrimary,
+        )
+        Text(
+            stringResource(R.string.login_personal_help),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+        IosSegmentedControl(
+            options = PersonalCredentialType.entries,
+            selected = state.type,
+            onSelect = onTypeSelected,
+            label = { option ->
+                if (option == PersonalCredentialType.ApiKey) apiKeyLabel else bearerLabel
+            },
+            enabled = !state.isVerifying,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SecretField(
+            state.secret,
+            onSecretChanged,
+            stringResource(if (apiKey) R.string.login_api_key else R.string.login_bearer),
+            state.isSecretVisible,
+            onToggleVisibility,
+            onSubmit,
+            enabled = !state.isVerifying,
+            error = state.inlineError?.let { stringResource(personalError(it, apiKey)) },
+            showDescription = stringResource(R.string.login_show_credential),
+            hideDescription = stringResource(R.string.login_hide_credential),
+            helper =
+                stringResource(
+                    if (apiKey) R.string.login_api_key_header else R.string.login_bearer_header,
+                ),
+            forceLtr = true,
+        )
         SignInButton(
             stringResource(if (apiKey) R.string.login_with_api_key else R.string.login_with_bearer),
             onSubmit,
@@ -584,7 +645,8 @@ private fun SecretField(
     helper: String? = null,
     forceLtr: Boolean = false,
 ) {
-    val type = MaterialTheme.typography
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
     OutlinedTextField(
         value = value,
         onValueChange = onValueChanged,
@@ -593,9 +655,11 @@ private fun SecretField(
         label = { Text(label) },
         isError = error != null,
         singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        colors = loginTextFieldColors(),
         textStyle =
-            if (forceLtr) type.bodyLarge.copy(textDirection = TextDirection.Ltr)
-            else type.bodyLarge,
+            if (forceLtr) type.bodyPrimary.copy(textDirection = TextDirection.Ltr)
+            else type.bodyPrimary,
         visualTransformation =
             if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions =
@@ -605,12 +669,19 @@ private fun SecretField(
             val description = if (visible) hideDescription else showDescription
             TextButton(
                 onClick = onToggleVisibility,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
                 modifier =
                     Modifier.defaultMinSize(minHeight = 48.dp).semantics {
                         contentDescription = description
                     },
             ) {
-                Text(stringResource(if (visible) R.string.login_hide else R.string.login_show))
+                Text(
+                    text =
+                        stringResource(
+                            if (visible) R.string.login_hide else R.string.login_show,
+                        ),
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
         },
         supportingText =
@@ -618,14 +689,9 @@ private fun SecretField(
             else {
                 {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (helper != null)
-                            Text(helper, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (helper != null) Text(helper, color = colors.textSecondary)
                         if (error != null)
-                            Text(
-                                error,
-                                Modifier.announceChanges(),
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            Text(error, Modifier.announceChanges(), color = colors.red)
                     }
                 }
             },
@@ -633,16 +699,39 @@ private fun SecretField(
 }
 
 @Composable
+private fun loginTextFieldColors() =
+    with(TeldriveTheme.colors) {
+        OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = surfaceElevated,
+            unfocusedContainerColor = surfaceElevated,
+            disabledContainerColor = surfaceElevated,
+            focusedBorderColor = accent,
+            unfocusedBorderColor = divider,
+            errorBorderColor = red,
+            cursorColor = accent,
+        )
+    }
+
+@Composable
 private fun SignInButton(
     title: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     busyLabel: String? = null,
-    modifier: Modifier = Modifier,
 ) {
+    val colors = TeldriveTheme.colors
     Button(
-        onClick,
-        modifier.defaultMinSize(minHeight = 48.dp),
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        shape = CircleShape,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = colors.accentFill,
+                contentColor = colors.onAccent,
+                disabledContainerColor = colors.surfaceElevated,
+                disabledContentColor = colors.textSecondary,
+            ),
         enabled = enabled && busyLabel == null,
     ) {
         if (busyLabel == null) Text(title) else InlineProgress(busyLabel)
@@ -651,12 +740,17 @@ private fun SignInButton(
 
 @Composable
 private fun QrActions(onCancel: () -> Unit, primaryAction: @Composable () -> Unit) {
+    val colors = TeldriveTheme.colors
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         primaryAction()
-        TextButton(onCancel, Modifier.defaultMinSize(minHeight = 48.dp)) {
+        TextButton(
+            onCancel,
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) {
             Text(stringResource(R.string.login_cancel))
         }
     }

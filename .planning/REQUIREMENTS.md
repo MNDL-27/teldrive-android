@@ -64,8 +64,8 @@ Explicitly excluded from the project.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FILES-04 | Phase 1 (v0.3.0) | Pending |
-| FILES-06 | Phase 1 (v0.3.0) | Pending |
-| SETTINGS-01 | Phase 1 (v0.3.0) | Pending |
+| FILES-04 | Phase 1 (v0.3.0) | Implemented (147 automated tests green), device UAT pending |
+| FILES-06 | Phase 1 (v0.3.0) | Implemented, device UAT pending |
+| SETTINGS-01 | Phase 1 (v0.3.0) | Implemented, device UAT pending |
 | FILES-05 | Phase 2 (v0.3.0) | Pending |
 | FILES-07 | Phase 3 (v0.3.0) | Pending |

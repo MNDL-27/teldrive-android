@@ -2,7 +2,7 @@
 
 # Teldrive Android
 
-Independent, unofficial Android client for self-hosted **[Teldrive](https://github.com/tgdrive/teldrive) `1.8.3` and `2.0.14+`** servers, built with Jetpack Compose and Material 3 with zero Google Play Services or Firebase dependencies.
+An unofficial, FOSS Android client for self-hosted **[Teldrive](https://github.com/tgdrive/teldrive) `1.8.3` and `2.0.14+`** servers — browse, search, and download your files straight from your own Teldrive instance. Built with Jetpack Compose and Material 3, with zero Google Play Services or Firebase dependencies.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/MNDL-27/teldrive-android/ci.yml?branch=main&style=flat&label=CI&labelColor=27303D)](https://github.com/MNDL-27/teldrive-android/actions/workflows/ci.yml)
 [![Pre-release](https://img.shields.io/github/v/release/MNDL-27/teldrive-android?include_prereleases&style=flat&label=pre-release&labelColor=27303D)](https://github.com/MNDL-27/teldrive-android/releases)
@@ -15,16 +15,16 @@ Independent, unofficial Android client for self-hosted **[Teldrive](https://gith
 </div>
 
 > [!IMPORTANT]
-> **Early preview** · Teldrive Debug sets up Teldrive 1.8.3 and 2.0.14 or newer servers. The sign-in placeholder shows the saved server address and version and reopens offline. Sign-in, folder browsing, and downloads are planned for later builds.
+> **Early preview — but usable today.** Server setup, sign-in, folder browsing, search/sorting/filters, file details, downloads, and settings are implemented in the current signed pre-releases. File management (create/rename/move/delete), uploads, and background transfers are planned for later milestones. You need a reachable self-hosted Teldrive server (`1.8.3` or `2.0.14+`) — this app is a client, not the server.
 
 ## Install
 
 1. Open [GitHub Releases](https://github.com/MNDL-27/teldrive-android/releases) and download `app-debug.apk` from the latest `Teldrive Android @ <sha>` pre-release.
 2. When Android prompts, allow **Install unknown apps** for your browser or file manager and install the APK. Debug builds use application ID `io.github.mndl27.teldrive.debug` and launcher label `Teldrive Debug`, so they install alongside future `Teldrive` (`io.github.mndl27.teldrive`) release builds.
-3. To receive updates, add `https://github.com/MNDL-27/teldrive-android` in Obtainium and enable **Include prereleases**. The release tag matches the installed app version, for example `0.2.0.16-debug`. [Obtainium](https://github.com/ImranR98/Obtainium)
+3. To receive updates, add `https://github.com/MNDL-27/teldrive-android` in Obtainium and enable **Include prereleases**. The release tag matches the installed app version, for example `0.2.0.112-debug`. [Obtainium](https://github.com/ImranR98/Obtainium)
 
 > [!WARNING]
-> Earlier GitHub prereleases with commit SHA tags and local debug builds use different signing keys. To switch from one of those builds to the signed prerelease channel, uninstall **Teldrive Debug** once, then install the versioned GitHub APK. Uninstalling clears the app’s local data. Future APKs from the signed channel can update in place.
+> Earlier GitHub prereleases with commit SHA tags and local debug builds use different signing keys. To switch from one of those builds to the signed prerelease channel, uninstall **Teldrive Debug** once, then install the versioned GitHub APK. Uninstalling clears the app’s local data (server URL and credentials). Future APKs from the signed channel can update in place.
 
 | Channel | Current status | Notes |
 | :--- | :--- | :--- |
@@ -35,38 +35,39 @@ Independent, unofficial Android client for self-hosted **[Teldrive](https://gith
 <details>
 <summary>How pre-release automation works</summary>
 
-CI assigns a `versionCode` from the CI run number and includes it in the APK version name. After a successful `main` push with changes outside `.planning/`, the release workflow verifies the APK identity and version, signs the artifact with the dedicated prerelease key, checks its certificate fingerprint, and publishes it using the APK version name as the tag. The key is backed up separately from GitHub Actions. Preserve the key when configuring another runner or repository. [CI workflow](.github/workflows/ci.yml) · [Release workflow](.github/workflows/release.yml)
+CI assigns a `versionCode` from the CI run number and includes it in the APK version name (`<base>.<build>-debug`, e.g. `0.2.0.112-debug`; numbers increase per CI run and do not track milestone names). After a successful `main` push with changes outside `.planning/`, the release workflow verifies the APK identity and version, signs the artifact with the dedicated prerelease key, checks its certificate fingerprint, and publishes it using the APK version name as the tag. The key is backed up separately from GitHub Actions. Preserve the key when configuring another runner or repository. [CI workflow](.github/workflows/ci.yml) · [Release workflow](.github/workflows/release.yml)
 
 </details>
 
 ## Features & Roadmap
 
-The `v0.2.0` milestone delivers setup, sign-in, folder browsing, and downloads for one configured server.
+### What works today
 
-- [x] **Preview launch shell (`0.2.0-debug`, Phase 1):** Material 3 UI with Android 12+ Dynamic Color and a cloud-blue/teal light and dark fallback, Navigation 3 host, OpenAPI `2.0.14` code generation, and automated CI checks.
-- [ ] **Server setup & encrypted storage (Phases 2 and 02.1):** Enter your base server URL (e.g., `https://drive.example.com`, without `/api`). Setup checks Teldrive `1.8.3` and `2.0.14+`, asks before connecting over remote plain HTTP, and saves the selected API family. The credential vault uses DataStore and Tink AEAD.
-- [ ] **Sign-in (Phase 3):** Authenticate via Telegram QR code and the **Open in Telegram** deep link. Teldrive `2.0.14+` also supports an API key (**Settings → API keys** in the Teldrive Web UI) or Bearer token, with automatic re-auth on `401`.
-- [ ] **Folder browsing & downloads (Phase 4):** Browse nested folders, pull to refresh, and stream downloads to Android Downloads to open or share. Modern servers use cursor pagination and `1.8.3` uses numbered pages.
+- **Server setup & sign-in:** Enter your Teldrive URL (without `/api`, including any reverse-proxy subpath); setup auto-detects Teldrive `1.8.3` (legacy) vs `2.0.14+` (modern) and asks before connecting over remote plain HTTP. Credentials are stored encrypted locally (DataStore + Tink AEAD). Sign in with Telegram **QR code** (scan with Telegram on another screen), **phone number + code** on this device, or — on `2.0.14+` only — an **API key / Bearer token**; Telegram 2FA password is supported in the interactive flows, and Modern token sessions refresh once on `401`.
+- **Browse, search, sort, filter:** Nested folder browsing with breadcrumbs and system-Back navigation, pull-to-refresh, and pagination (cursor on Modern, numbered pages on Legacy). Text search with **This folder** / **Whole drive** scopes, server-side sorting by Name / Date / Size (ascending or descending), and multi-select category filter chips (Images, Videos, Audio, Documents, Archives, Other).
+- **File details & downloads:** Tap a file for its details sheet (name, kind, exact + human-readable size, MIME type, encrypted flag, modified date — from listing metadata, no extra request). Downloads stream file-by-file to Android Downloads without buffering whole files in memory, with progress and average transfer speed, cancel (deletes the partial file), then **Open** / **Share** when complete. On Android 8–10, downloads use the legacy storage permission + public Downloads path.
+- **Settings & appearance:** Server summary (URL, verified version, auth method), persisted **System / Light / Dark** theme, **Dynamic Color** toggle on Android 12+, clear-download-records (markers only — never deletes files), and confirm-guarded sign-out / change-server.
+- **Private by construction:** No Google Play Services, Firebase, analytics, or ads — enforced by a CI dependency gate (see [Privacy & Security](#privacy--security)).
 
-**Later releases (`v0.3.0` to `v1.0.0`):**
+### Milestones
 
-- `v0.3.0`: Search, sorting, category filters, folder creation, rename/move/delete, details sheet, and thumbnails.
-- `v0.4.0`: Background chunked uploads/downloads via WorkManager, progress notifications, and Android share-sheet uploads.
-- `v0.5.0`: Multi-server profiles, LAN/remote failover, custom CAs / TOFU certificates, and proxy headers.
-- `v1.0.0`: Signed R8 release builds, F-Droid metadata, media streaming, offline Room cache, and app lock.
+- **`v0.2.0` — shipped:** setup → sign-in → browse → download for one configured server, both API families.
+- **`v0.3.0` — in progress:** search, sorting, category filters, file details sheet, and settings are implemented in current pre-releases; on-device verification is ongoing (see compatibility notes below).
+- **Later:** file management (create/rename/move/delete, thumbnails), background uploads/downloads with notifications and share-sheet upload, multi-server profiles, and — for `v1.0.0` — signed R8 release builds, F-Droid metadata, media streaming, offline cache, and app lock. Details live in [`.planning/ROADMAP.md`](.planning/ROADMAP.md).
 
 ### Server compatibility & non-goals
 
 - **Setup supports Teldrive `1.8.3` and `2.0.14+`:** Setup checks `/api/health/live` first and checks `/api/version` if the health endpoint returns HTTP 404. Include any reverse-proxy subpath in the server address.
-- **Android support:** Requires Android 8.0+ (`minSdk` 26), targeting SDK 36 (compiled against SDK 37.1 for Compose UI 1.13.0).
-- **Explicit non-goals for `v0.2.0`:** Google Play Services, Firebase, deprecated `EncryptedSharedPreferences`, and public-share browsing (`PublicSharesApi`) are excluded.
+- **Android support:** Requires Android 8.0+ (`minSdk` 26), targeting SDK 36 (compiled against SDK 37.1 for Compose UI 1.13.0). Dynamic Color needs Android 12+; the Android 8–10 download path is verified by CI/unit tests rather than a physical legacy device.
+- **Testing status, honestly:** Legacy `1.8.3` flows are device-tested on a real phone. Modern `2.0.14+` support is implemented and CI/unit-tested (MockWebServer), but has not yet had equivalent on-device testing because no Modern server is available to the maintainer — please report anything odd in [Issues](https://github.com/MNDL-27/teldrive-android/issues). Device checks are also recorded per build, so a pass on an older pre-release does not guarantee the newest build.
+- **Explicit non-goals for now:** uploads and file mutations, thumbnails/in-app media playback, background/resumable transfers, multiple server profiles, offline cache, Google Play Services/Firebase, deprecated `EncryptedSharedPreferences`, and public-share browsing (`PublicSharesApi`) are excluded.
 
 ## Privacy & Security
 
 - **Zero proprietary trackers:** No Google Play Services, Firebase, Play analytics, or ad/crash SDKs are bundled.
-- **Direct to your server:** Setup probes your configured server directly without sending credentials.
-- **Local credential & backup hardening:** Phase 2 encrypts secrets locally with DataStore + Tink AEAD (never deprecated `EncryptedSharedPreferences`). Android cloud/ADB backups are disabled, and debug HTTP logs redact `Authorization`, `X-Api-Key`, `Cookie`, and `Set-Cookie`.
-- **LAN HTTP vs. internet HTTPS:** Plain HTTP is allowed in the Android manifest so arbitrary home LAN IPs (`192.168.x.x`), `.local`/`.lan` hostnames, and Tailscale nodes work out of the box. For internet-facing deployments, always use HTTPS (matching upstream Teldrive's guidance); Phase 2 asks for explicit confirmation before connecting to remote non-HTTPS URLs.
+- **Direct to your server:** Setup probes your configured server directly without sending credentials anywhere else.
+- **Local credential & backup hardening:** Secrets are encrypted locally with DataStore + Tink AEAD (never deprecated `EncryptedSharedPreferences`). Android cloud/ADB backups are disabled, and debug HTTP logs redact `Authorization`, `X-Api-Key`, `Cookie`, and `Set-Cookie`.
+- **LAN HTTP vs. internet HTTPS:** Plain HTTP is allowed in the Android manifest so arbitrary home LAN IPs (`192.168.x.x`), `.local`/`.lan` hostnames, and Tailscale nodes work out of the box. For internet-facing deployments, always use HTTPS (matching upstream Teldrive's guidance); setup asks for explicit confirmation before connecting to remote non-HTTPS URLs.
 - **Upstream data reminder:** Your Teldrive server stores metadata in PostgreSQL and payloads in Telegram. Respect Telegram's terms and API limits and keep independent backups of important data.
 
 <details>
@@ -106,7 +107,7 @@ Output lands at `app/build/outputs/apk/debug/app-debug.apk`. To install on a con
 
 ### 3. Run the full CI gate
 
-This exact command runs on JDK 17 in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every pull request, push to `main`, and manual dispatch:
+CI (`.github/workflows/ci.yml`) runs these verification tasks on JDK 17 on every pull request, push to `main`, and manual dispatch — run the same set locally with:
 
 ```sh
 ./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:verifyFossDependencies --no-daemon
@@ -134,9 +135,12 @@ app/
     │   │   ├── dispatchers/              # DispatcherProvider (io / default / main)
     │   │   ├── network/                  # NetworkConfig: constants, timeouts, User-Agent, redacted headers
     │   │   └── ui/theme/                 # Material 3 theme (Dynamic Color on Android 12+ & fallback palette)
-    │   ├── data/                         # Reserved for repositories, mappers, and domain models (Phases 2–4)
+    │   ├── data/                         # repositories (Modern/Legacy), domain models, streaming downloads
     │   ├── di/                           # AppContainer interface + DefaultAppContainer
-    │   ├── feature/setup/                # ServerSetupScreen (static preview shell; interactive setup in Phase 2)
+    │   ├── feature/setup/                # interactive server setup (probes 1.8.3 vs 2.0.14+)
+    │   ├── feature/auth/                 # sign-in: QR, phone code, API key/Bearer (Modern)
+    │   ├── feature/files/                # browsing, search/sort/filters, details, downloads UI
+    │   ├── feature/settings/             # appearance + account settings
     │   └── navigation/                   # @Serializable AppRoute (NavKey) + TeldriveNavHost
     └── test/kotlin/io/github/mndl27/teldrive/
         ├── architecture/                 # ArchitectureImportGuardTest (boundary & crypto-policy checks)
@@ -159,14 +163,14 @@ app/
 `:app:verifyTeldriveOpenApi` checks the spec's SHA-256 and provenance fields before `:app:openApiGenerate` runs. In [`app/build.gradle.kts`](app/build.gradle.kts):
 
 1. **Digest-scoped spec validation skip:** The upstream `3.0.0` YAML includes `info.summary` (an OpenAPI 3.1 field) rejected by OpenAPI Generator `7.28.0`, so spec validation is disabled only after the pinned `SHA256` matches.
-2. **Excluded generated helpers:** Generated `ApiClient.kt` and `auth/**` helper classes are excluded because `DefaultAppContainer` owns OkHttp, Retrofit, and auth configuration directly. `PublicSharesApi.kt` is excluded because its cookie parameters emit invalid Kotlin on the `7.28.0` template and public shares are outside `v0.2.0`.
+2. **Excluded generated helpers:** Generated `ApiClient.kt` and `auth/**` helper classes are excluded because `DefaultAppContainer` owns OkHttp, Retrofit, and auth configuration directly. `PublicSharesApi.kt` is excluded because its cookie parameters emit invalid Kotlin on the `7.28.0` template and public shares are outside the current scope.
 3. **Compile gate:** `:app:verifyGeneratedOpenApiDebug` depends on `compileDebugKotlin`, verifies `SystemApi.class`, `FilesApi.class`, and `HealthStatus.class` exist, and checks that excluded files stayed absent.
 
 The vendored spec defines `servers: [{ url: '/api' }]`, so all paths below resolve under `/api` (for example `/api/health/live` and `/api/v1/files`):
 
 | Area | Endpoint | Client boundary notes |
 | :--- | :--- | :--- |
-| **Health & readiness** | `GET /health/live`, `GET /health/ready` | Phase 2 probes `GET /health/live` and checks `HealthStatus.version` against `v2.0.14+` (`/health/ready` is available for readiness) |
+| **Health & readiness** | `GET /health/live`, `GET /health/ready` | Setup probes `GET /health/live` and checks `HealthStatus.version` against `v2.0.14+` (`/health/ready` is available for readiness) |
 | **Telegram QR auth** | `POST /v1/auth/telegram/qr/start`, `POST /v1/auth/telegram/qr/poll` | Both require `Idempotency-Key`; manual adapter branches on HTTP `202` (pending) vs. `200` (`TokenPair`) |
 | **Session & auth** | `GET /v1/me`, `POST /v1/auth/refresh`, `POST /v1/auth/logout` | Accepts `Authorization: Bearer <jwt>` or `X-Api-Key: <key>` |
 | **Folder browsing** | `GET /v1/files` | Cursor pagination via `nextCursor`; DTOs mapped to domain models inside `data/` |
@@ -178,7 +182,7 @@ The vendored spec defines `servers: [{ url: '/api' }]`, so all paths below resol
 
 ### Where to get help or report bugs
 
-- **Android client issues:** Open an issue in [GitHub Issues](https://github.com/MNDL-27/teldrive-android/issues) with your app build tag/version (shown on screen), Android version/device, Teldrive server version, HTTP/reverse-proxy setup, and `adb logcat` output if applicable.
+- **Android client issues:** Open an issue in [GitHub Issues](https://github.com/MNDL-27/teldrive-android/issues) with your app build tag/version (shown on screen), Android version/device, Teldrive server version, and HTTP/reverse-proxy setup. Remove tokens, passwords, session data, and other private information from any logs or screenshots you attach.
 - **Teldrive server or backend issues:** See [`tgdrive/teldrive`](https://github.com/tgdrive/teldrive), the [Teldrive docs](https://tgdrive.github.io/teldrive/), the [Teldrive API reference](https://tgdrive.github.io/teldrive/api/), or the upstream [Teldrive Discord](https://discord.gg/8QAeCvTK7G).
 
 ### Contributing
@@ -189,4 +193,4 @@ The vendored spec defines `servers: [{ url: '/api' }]`, so all paths below resol
 
 ## License
 
-No `LICENSE` file has been committed to this repository yet. An open-source license will be added before stable `v1.0.0` and F-Droid distribution.
+No `LICENSE` file has been committed yet, so default copyright applies and no open-source license is granted yet. A license will be chosen and added before stable `v1.0.0` and F-Droid distribution.

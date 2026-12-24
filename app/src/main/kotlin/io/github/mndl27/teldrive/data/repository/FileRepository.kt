@@ -3,6 +3,7 @@ package io.github.mndl27.teldrive.data.repository
 import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.FilePage
+import io.github.mndl27.teldrive.data.model.FolderQuery
 import okhttp3.ResponseBody
 
 /**
@@ -17,11 +18,13 @@ interface FileRepository {
 
     /**
      * Lists one page of [folderId] (`null` = root) continuing after [pageToken] (`null` = first
-     * page). The returned page token is opaque and family-specific.
+     * page) under [query] (search, sort and category filters). The returned page token is opaque
+     * and family-specific.
      */
     suspend fun listFolder(
         folderId: String?,
         pageToken: String?,
+        query: FolderQuery = FolderQuery(),
         profileGeneration: Long?,
     ): AuthResult<FilePage>
 

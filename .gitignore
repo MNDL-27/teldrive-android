@@ -40,3 +40,6 @@ lint-results-*.xml
 # OS
 .DS_Store
 Thumbs.db
+
+# GSD local session lock (machine-local, never commit)
+.planning/milestone.lock

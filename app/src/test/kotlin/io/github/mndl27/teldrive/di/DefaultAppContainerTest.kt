@@ -511,7 +511,11 @@ class DefaultAppContainerTest {
             )
             server.enqueue(MockResponse(body = FILES_BODY))
             val modernResult =
-                container.modernFileRepository.listFolder(null, null, modernGeneration)
+                container.modernFileRepository.listFolder(
+                    null,
+                    null,
+                    profileGeneration = modernGeneration,
+                )
             assertTrue(modernResult is io.github.mndl27.teldrive.data.model.AuthResult.Success)
             val modernRequest = server.takeRequestWithin()
             assertEquals("Bearer tok-modern", modernRequest.headers["Authorization"])
@@ -538,7 +542,11 @@ class DefaultAppContainerTest {
                 ),
             )
             val legacyResult =
-                container.legacyFileRepository.listFolder(null, null, legacyGeneration)
+                container.legacyFileRepository.listFolder(
+                    null,
+                    null,
+                    profileGeneration = legacyGeneration,
+                )
             assertTrue(legacyResult is io.github.mndl27.teldrive.data.model.AuthResult.Success)
             val legacyRequest = server.takeRequestWithin()
             assertEquals("access_token=tok-legacy", legacyRequest.headers["Cookie"])

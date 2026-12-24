@@ -77,6 +77,42 @@ class TeldriveNavHostPolicyTest {
     }
 
     @Test
+    fun settingsStaysAboveFilesWhileAuthenticated() {
+        val onSettings = listOf(AppRoute.Files, AppRoute.Settings)
+        assertNull(reconcileNavigationStack(onSettings, signedIn))
+        assertNull(reconcileNavigationStack(listOf(AppRoute.Files), signedIn))
+    }
+
+    @Test
+    fun settingsCollapsesToLoginOnSignOutAndToSetupOnReset() {
+        val onSettings = listOf(AppRoute.Files, AppRoute.Settings)
+        assertEquals(listOf(AppRoute.Login), reconcileNavigationStack(onSettings, signedOut))
+        assertEquals(
+            listOf(AppRoute.Login),
+            reconcileNavigationStack(
+                onSettings,
+                signedOut.copy(sessionExpiredNotice = true),
+            ),
+        )
+        assertEquals(
+            listOf(AppRoute.Setup()),
+            reconcileNavigationStack(onSettings, SessionState.NeedsServerSetup),
+        )
+    }
+
+    @Test
+    fun settingsWithoutFilesBelowCollapsesToFilesWhenAuthenticated() {
+        assertEquals(
+            listOf(AppRoute.Files),
+            reconcileNavigationStack(listOf(AppRoute.Settings), signedIn),
+        )
+        assertEquals(
+            listOf(AppRoute.Login),
+            reconcileNavigationStack(listOf(AppRoute.Settings), signedOut),
+        )
+    }
+
+    @Test
     fun filesSummaryDistinguishesCredentialMethods() {
         assertEquals(R.string.files_auth_api_key, authMethodLabelRes(Credential.ApiKey("fixture")))
         assertEquals(

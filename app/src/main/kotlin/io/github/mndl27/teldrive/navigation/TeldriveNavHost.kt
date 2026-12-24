@@ -3,6 +3,11 @@ package io.github.mndl27.teldrive.navigation
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,7 +20,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,17 +45,26 @@ import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.DownloadsWriterFactory
 import io.github.mndl27.teldrive.core.ui.announceChanges
+import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.di.AppContainer
 import io.github.mndl27.teldrive.feature.auth.LoginScreen
 import io.github.mndl27.teldrive.feature.auth.LoginViewModel
 import io.github.mndl27.teldrive.feature.files.FilesScreen
 import io.github.mndl27.teldrive.feature.files.FilesViewModel
+import io.github.mndl27.teldrive.feature.settings.SettingsScreen
+import io.github.mndl27.teldrive.feature.settings.SettingsViewModel
 import io.github.mndl27.teldrive.feature.setup.ServerSetupScreen
 import io.github.mndl27.teldrive.feature.setup.ServerSetupViewModel
 import io.github.mndl27.teldrive.feature.setup.SetupNavigationEvent
 
 @Composable
 fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
+    // Live Files ViewModels keyed by profile id, registered by the Files entry so the Settings
+    // entry can delegate clear-download-records to the already-created instance instead of
+    // making a duplicate. Registration is a SideEffect (not DisposableEffect) because the Files
+    // entry leaves composition while Settings is on top, but its ViewModel is retained; stale
+    // entries are cleared below whenever the session gate leaves Authenticated.
+    val filesViewModels = remember { mutableMapOf<String, FilesViewModel>() }
     val sessionManager = container.sessionManager
     val state by sessionManager.sessionState.collectAsStateWithLifecycle()
     val gate = state
@@ -67,6 +83,14 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
             }
         }
     }
+    LaunchedEffect(gate) {
+        val activeProfileId = (gate as? SessionState.Authenticated)?.profile?.profileId
+        if (activeProfileId == null) {
+            filesViewModels.clear()
+        } else {
+            filesViewModels.keys.retainAll(setOf(activeProfileId))
+        }
+    }
     // A restored stack must agree with the persisted session before any destination can render.
     if (replacement != null) {
         RestoringSession(modifier)
@@ -81,6 +105,42 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
             ),
+        transitionSpec = {
+            (slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.Start,
+                tween(NAV_TRANSITION_MS),
+            ) + fadeIn(tween(NAV_TRANSITION_MS))) togetherWith
+                (slideOutOfContainer(
+                    AnimatedContentTransitionScope.SlideDirection.Start,
+                    tween(NAV_TRANSITION_MS),
+                ) { fullWidth ->
+                    fullWidth / 3
+                } + fadeOut(tween(NAV_FADE_MS)))
+        },
+        popTransitionSpec = {
+            (slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.End,
+                tween(NAV_TRANSITION_MS),
+            ) { fullWidth ->
+                fullWidth / 3
+            } + fadeIn(tween(NAV_FADE_MS))) togetherWith
+                (slideOutOfContainer(
+                    AnimatedContentTransitionScope.SlideDirection.End,
+                    tween(NAV_TRANSITION_MS),
+                ) + fadeOut(tween(NAV_TRANSITION_MS)))
+        },
+        predictivePopTransitionSpec = { _ ->
+            (slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.End,
+                tween(NAV_TRANSITION_MS),
+            ) { fullWidth ->
+                fullWidth / 3
+            } + fadeIn(tween(NAV_FADE_MS))) togetherWith
+                (slideOutOfContainer(
+                    AnimatedContentTransitionScope.SlideDirection.End,
+                    tween(NAV_TRANSITION_MS),
+                ) + fadeOut(tween(NAV_TRANSITION_MS)))
+        },
         entryProvider =
             entryProvider {
                 entry<AppRoute.Setup> { route ->
@@ -185,19 +245,66 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                                     },
                                 )
                             }
+                        SideEffect { filesViewModels[files.profile.profileId] = model }
                         val uiState by model.uiState.collectAsStateWithLifecycle()
                         FilesScreen(
                             model = model,
                             uiState = uiState,
                             serverBaseUrl = files.profile.baseUrl,
-                            lastVerifiedVersion = files.profile.lastVerifiedVersion,
-                            authMethodLabel = stringResource(authMethodLabelRes(files.credential)),
+                            onOpenSettings = {
+                                if (backStack.lastOrNull() == AppRoute.Files) {
+                                    backStack.add(AppRoute.Settings)
+                                }
+                            },
+                        )
+                    }
+                }
+                entry<AppRoute.Settings> {
+                    val settings = gate as? SessionState.Authenticated
+                    if (settings != null) {
+                        val model =
+                            viewModel<SettingsViewModel>(key = "settings_${settings.profile}") {
+                                SettingsViewModel(
+                                    settings.profile,
+                                    container.settingsStore,
+                                    container.modernAuthRepository,
+                                    container.legacyAuthRepository,
+                                    sessionManager,
+                                    container.dispatchers,
+                                    clearDownloadRecordsAction = {
+                                        filesViewModels[settings.profile.profileId]
+                                            ?.clearDownloadRecords()
+                                    },
+                                    cancelDownloadsAction = {
+                                        filesViewModels[settings.profile.profileId]
+                                            ?.cancelDownload()
+                                    },
+                                )
+                            }
+                        val uiState by model.uiState.collectAsStateWithLifecycle()
+                        val userSettings by model.settings.collectAsStateWithLifecycle()
+                        SettingsScreen(
+                            model = model,
+                            uiState = uiState,
+                            userSettings = userSettings,
+                            serverBaseUrl = settings.profile.baseUrl,
+                            lastVerifiedVersion = settings.profile.lastVerifiedVersion,
+                            authMethodLabel =
+                                stringResource(authMethodLabelRes(settings.credential)),
+                            onBack = {
+                                if (backStack.lastOrNull() == AppRoute.Settings) {
+                                    backStack.removeLastOrNull()
+                                }
+                            },
                         )
                     }
                 }
             },
     )
 }
+
+private const val NAV_TRANSITION_MS = 280
+private const val NAV_FADE_MS = 220
 
 internal fun authMethodLabelRes(credential: Credential): Int =
     when (credential) {
@@ -228,22 +335,36 @@ internal fun reconcileNavigationStack(current: List<NavKey>, state: SessionState
     ) {
         return null
     }
+    // Settings is a leaf pushed above Files (D-08); it is only valid while the session stays
+    // authenticated. Sign-out/reset change the gate root, so [Files, Settings] collapses to
+    // Login/Setup through the first-route check above.
+    if (root == AppRoute.Files && current.size == 2 && current[1] == AppRoute.Settings) {
+        return null
+    }
     return listOf(root)
 }
 
 @Composable
 private fun RestoringSession(modifier: Modifier) {
-    Surface(modifier.fillMaxSize()) {
+    Surface(
+        modifier.fillMaxSize(),
+        color = TeldriveTheme.colors.background,
+        contentColor = TeldriveTheme.colors.textPrimary,
+    ) {
         Column(
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator(Modifier.clearAndSetSemantics {})
+            CircularProgressIndicator(
+                modifier = Modifier.clearAndSetSemantics {},
+                color = TeldriveTheme.colors.accent,
+            )
             Text(
                 stringResource(R.string.session_loading),
                 Modifier.announceChanges(),
                 style = MaterialTheme.typography.bodyMedium,
+                color = TeldriveTheme.colors.textSecondary,
             )
         }
     }

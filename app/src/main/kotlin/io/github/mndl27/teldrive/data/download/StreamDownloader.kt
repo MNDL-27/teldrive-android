@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 data class DownloadProgress(
     val bytesCopied: Long,
     val totalBytes: Long?,
+    /** Average transfer rate so far, in bytes per second (null before the first chunk). */
+    val bytesPerSecond: Long? = null,
 )
 
 /**
@@ -52,13 +54,21 @@ class StreamDownloader(
                     writer.open().use { output ->
                         val buffer = ByteArray(BUFFER_SIZE)
                         var copied = 0L
+                        val startedAt = System.nanoTime()
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
                             copied += read
-                            onProgress(DownloadProgress(copied, totalBytes))
+                            val elapsedNs = System.nanoTime() - startedAt
+                            val bytesPerSecond =
+                                if (elapsedNs > 0) {
+                                    (copied.toDouble() / elapsedNs * 1_000_000_000.0).toLong()
+                                } else {
+                                    null
+                                }
+                            onProgress(DownloadProgress(copied, totalBytes, bytesPerSecond))
                         }
                     }
                 }

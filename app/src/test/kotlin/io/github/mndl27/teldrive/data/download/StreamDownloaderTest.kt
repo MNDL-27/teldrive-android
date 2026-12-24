@@ -9,6 +9,7 @@ import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.model.DriveEntry
 import io.github.mndl27.teldrive.data.model.DriveEntryKind
 import io.github.mndl27.teldrive.data.model.FilePage
+import io.github.mndl27.teldrive.data.model.FolderQuery
 import io.github.mndl27.teldrive.data.repository.FileRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
 import java.io.ByteArrayOutputStream
@@ -69,7 +70,10 @@ class StreamDownloaderTest {
             assertEquals("hello-download", writer.bytes.toString())
             assertEquals(1, writer.commitCount)
             assertEquals(0, writer.abortCount)
-            assertEquals(DownloadProgress(14, 14), progress.last())
+            val lastProgress = progress.last()
+            assertEquals(14L, lastProgress.bytesCopied)
+            assertEquals(14L, lastProgress.totalBytes)
+            assertTrue(lastProgress.bytesPerSecond != null && lastProgress.bytesPerSecond >= 0)
         }
     }
 
@@ -150,6 +154,7 @@ class StreamDownloaderTest {
         override suspend fun listFolder(
             folderId: String?,
             pageToken: String?,
+            query: FolderQuery,
             profileGeneration: Long?,
         ): AuthResult<FilePage> = AuthResult.Failure(AuthFailure.NetworkError)
 

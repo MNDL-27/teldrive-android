@@ -12,6 +12,7 @@ import io.github.mndl27.teldrive.core.storage.AeadProvider
 import io.github.mndl27.teldrive.core.storage.AndroidTinkAeadProvider
 import io.github.mndl27.teldrive.core.storage.CredentialStore
 import io.github.mndl27.teldrive.core.storage.ProfileStore
+import io.github.mndl27.teldrive.core.storage.SettingsStore
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
@@ -79,6 +80,10 @@ internal constructor(
             requireNotNull(aeadProvider),
             dispatchers,
         )
+    }
+
+    override val settingsStore: SettingsStore by lazy {
+        SettingsStore.create({ File(storageDirProvider(), "settings.pb") }, json, dispatchers)
     }
 
     override val sessionManager: SessionManager by lazy {
