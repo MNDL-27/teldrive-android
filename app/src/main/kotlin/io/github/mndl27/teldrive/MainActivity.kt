@@ -34,8 +34,7 @@ class MainActivity : ComponentActivity() {
                 remember(container) {
                     container.settingsStore.settings.catch { emit(UserSettings()) }
                 }
-            val settings by
-                settingsFlow.collectAsStateWithLifecycle(initialValue = UserSettings())
+            val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = UserSettings())
             val systemDark = isSystemInDarkTheme()
             val darkTheme =
                 when (settings.themeMode) {
