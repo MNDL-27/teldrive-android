@@ -448,6 +448,12 @@ internal class FilesViewModel(
         val folderId = current.breadcrumbs.lastOrNull()?.id
         val token = if (append) nextPageToken else null
         val query = current.query
+        val needsLegacyRootFolderId =
+            profile.apiFamily == ServerApiFamily.Legacy183 &&
+                folderId == null &&
+                query.scope == SearchScope.ThisFolder &&
+                query.search.isNotBlank() &&
+                rootFolderId == null
         val effectiveFolderId =
             if (
                 profile.apiFamily == ServerApiFamily.Legacy183 &&
@@ -472,9 +478,32 @@ internal class FilesViewModel(
             }
         }
         viewModelScope.launch(dispatchers.main) {
+            val requestFolderId =
+                if (needsLegacyRootFolderId) {
+                    val rootResult =
+                        fileRepository.listFolder(
+                            folderId = null,
+                            pageToken = null,
+                            query = FolderQuery(),
+                            profileGeneration = snapshot.profileGeneration,
+                        )
+                    if (generation != loadGeneration) return@launch
+                    when (rootResult) {
+                        is AuthResult.Success -> {
+                            learnRootFolderId(rootResult.value)
+                            rootFolderId
+                        }
+                        is AuthResult.Failure -> {
+                            onPageFailed(rootResult.failure, append, isRefresh)
+                            return@launch
+                        }
+                    }
+                } else {
+                    effectiveFolderId
+                }
             val result =
                 fileRepository.listFolder(
-                    folderId = effectiveFolderId,
+                    folderId = requestFolderId,
                     pageToken = token,
                     query = query,
                     profileGeneration = snapshot.profileGeneration,
@@ -490,10 +519,7 @@ internal class FilesViewModel(
     private fun onPageLoaded(page: FilePage, append: Boolean, canLearnRootFolderId: Boolean) {
         lastFailureWasRefresh = false
         if (canLearnRootFolderId && state.value.breadcrumbs.size == 1) {
-            rootFolderId =
-                page.entries.firstNotNullOfOrNull { entry ->
-                    entry.parentId?.takeIf { it.isNotBlank() }
-                } ?: rootFolderId
+            learnRootFolderId(page)
         }
         nextPageToken = page.nextPageToken
         state.update {
@@ -509,6 +535,13 @@ internal class FilesViewModel(
                 loadMoreFailure = null,
             )
         }
+    }
+
+    private fun learnRootFolderId(page: FilePage) {
+        rootFolderId =
+            page.entries.firstNotNullOfOrNull { entry ->
+                entry.parentId?.takeIf { it.isNotBlank() }
+            } ?: rootFolderId
     }
 
     private fun onPageFailed(failure: AuthFailure, append: Boolean, isRefresh: Boolean) {

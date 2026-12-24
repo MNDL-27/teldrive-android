@@ -14,6 +14,7 @@ import io.github.mndl27.teldrive.core.storage.ThemeMode
 import io.github.mndl27.teldrive.core.storage.UserSettings
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.navigation.TeldriveNavHost
+import kotlinx.coroutines.flow.catch
 
 /**
  * The single launcher activity of the application (D-25).
@@ -29,9 +30,9 @@ class MainActivity : ComponentActivity() {
         val container = (application as TeldriveApp).container
         setContent {
             val settings by
-                container.settingsStore.settings.collectAsStateWithLifecycle(
-                    initialValue = UserSettings(),
-                )
+                container.settingsStore.settings
+                    .catch { emit(UserSettings()) }
+                    .collectAsStateWithLifecycle(initialValue = UserSettings())
             val systemDark = isSystemInDarkTheme()
             val darkTheme =
                 when (settings.themeMode) {

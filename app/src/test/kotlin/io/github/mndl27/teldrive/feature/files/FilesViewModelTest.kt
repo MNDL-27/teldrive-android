@@ -621,6 +621,43 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun legacyRootThisFolderSearchLearnsRootFolderIdWhenInitialListingFailed() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile =
+                ServerProfile(
+                    baseUrl = server.url("/").toString(),
+                    updatedAtEpochMs = 1,
+                    apiFamily = ServerApiFamily.Legacy183,
+                )
+            val vm =
+                signedIn(
+                    profile,
+                    Credential.LegacySessionCookie("session", server.url("/").originKey()),
+                )
+            server.enqueue(MockResponse(code = 500))
+            vm.start()
+            vm.awaitState { it.loadFailure == AuthFailure.NetworkError }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            vm.onSearchScopeChanged(SearchScope.ThisFolder)
+            server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
+            server.enqueue(MockResponse(body = LEGACY_ROOT_WITH_PARENT_BODY))
+            vm.onSearchChanged("abc")
+            vm.awaitState { it.query.search == "abc" && it.entries.size == 2 && !it.isLoading }
+
+            val rootListing = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("list", rootListing.url.queryParameter("operation"))
+            assertEquals("/", rootListing.url.queryParameter("path"))
+            val search = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", search.url.queryParameter("operation"))
+            assertEquals("root-folder-id", search.url.queryParameter("parentId"))
+            assertEquals("abc", search.url.queryParameter("query"))
+            assertNull(search.url.queryParameter("path"))
+        }
+    }
+
+    @Test
     fun clearCategoriesRestartsPageOneWithAllEntries() = runBlocking {
         MockWebServer().use { server ->
             server.start()
