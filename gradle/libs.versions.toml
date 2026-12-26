@@ -9,8 +9,8 @@
 #
 # No fallback pin was required: every primary pin from
 # `teldrive_android_implementation_plan.md` published successfully and resolved
-# against the official registry. The D-08 Gradle wrapper fallback pair
-# (9.9.1 / 9.8.1) is documented in `01-RESEARCH.md` and lives in
+# against the official registry. The Gradle wrapper primary is 9.9.4 with the
+# D-08 fallback pair (9.9.1 / 9.8.1); the version actually in use is pinned in
 # `gradle/wrapper/gradle-wrapper.properties`, not here.
 #
 # FOSS policy (D-11, D-12): zero Google Play Services, Firebase, or deprecated
@@ -22,14 +22,14 @@
 # AGP 9.5.3 ships built-in Kotlin (never apply org.jetbrains.kotlin.android);
 # it is compiled with classfile 61 (JDK 17) and requires Gradle >= 9.6.0.
 agp = "9.5.3"
-# Kotlin 2.4.21 aligns AGP 9.5.3's bundled KGP (2.2.10) via the Compose and
-# Serialization compiler plugins declared in the root build script.
-kotlin = "2.4.21"
+# Kotlin 2.5.0 drives the Compose and Serialization compiler plugins declared in
+# the root build script.
+kotlin = "2.5.0"
 # --- AndroidX / Compose --------------------------------------------------------
-# Compose BOM 2026.11.01 maps ui/ui-tooling/ui-tooling-preview to 1.13.0 and
-# material3 to 1.5.0. compose-ui 1.13.0 requires minCompileSdk=37 + minor 1.
-composeBom = "2026.11.01"
-coreKtx = "1.18.0"
+# Compose BOM 2026.12.00 maps ui/ui-tooling/ui-tooling-preview to 1.13.1 and
+# material3 to 1.5.0. compose-ui 1.13.x requires minCompileSdk=37 + minor 1.
+composeBom = "2026.12.00"
+coreKtx = "1.20.0"
 activityCompose = "1.13.0"
 lifecycle = "2.10.0"
 navigation3 = "1.2.2"
@@ -44,10 +44,10 @@ tink = "1.24.0"
 zxing = "3.5.4"
 work = "2.12.0"
 # --- Imaging (post-MVP-0) ------------------------------------------------------
-coil = "3.6.3"
+coil = "3.7.0"
 # --- Build plugins -------------------------------------------------------------
 openApiGenerator = "7.28.0"
-ktfmtGradle = "0.28.0"
+ktfmtGradle = "0.29.0"
 # --- Testing -------------------------------------------------------------------
 junit = "4.13.2"
 
