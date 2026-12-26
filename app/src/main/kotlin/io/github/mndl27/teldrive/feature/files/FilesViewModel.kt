@@ -312,6 +312,11 @@ internal class FilesViewModel(
     }
 
     fun retryLoadMore() {
+        if (lastFailureWasRefresh) {
+            state.update { it.copy(loadMoreFailure = null) }
+            refresh()
+            return
+        }
         if (state.value.loadMoreFailure == null) return
         state.update { it.copy(loadMoreFailure = null) }
         loadCurrentPage(append = true, isRefresh = false)

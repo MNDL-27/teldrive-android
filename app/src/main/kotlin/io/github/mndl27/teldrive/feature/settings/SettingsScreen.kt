@@ -79,6 +79,7 @@ import io.github.mndl27.teldrive.core.ui.OledInsetDivider
 import io.github.mndl27.teldrive.core.ui.SessionNotice
 import io.github.mndl27.teldrive.core.ui.SettingsIconBadge
 import io.github.mndl27.teldrive.core.ui.isolatedUrl
+import io.github.mndl27.teldrive.core.ui.normalizeServerVersion
 import io.github.mndl27.teldrive.core.ui.theme.IosBlue
 import io.github.mndl27.teldrive.core.ui.theme.IosGreen
 import io.github.mndl27.teldrive.core.ui.theme.IosOrange
@@ -104,8 +105,9 @@ internal fun SettingsScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var copiedNotice by rememberSaveable { mutableStateOf(false) }
+    var copyNonce by rememberSaveable { mutableStateOf(0) }
 
-    LaunchedEffect(copiedNotice) {
+    LaunchedEffect(copyNonce) {
         if (copiedNotice) {
             delay(3_000)
             copiedNotice = false
@@ -124,6 +126,7 @@ internal fun SettingsScreen(
             if (copyServerUrl(context, serverBaseUrl)) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 copiedNotice = true
+                copyNonce += 1
             }
         },
         onVerifySession = model::verifySession,
@@ -223,7 +226,8 @@ private fun SettingsContent(
                     Box(Modifier.padding(horizontal = 16.dp)) {
                         SessionNotice(feedbackMessage, isError = isErrorFeedback)
                     }
-                } else if (copiedNotice) {
+                }
+                if (copiedNotice) {
                     Spacer(Modifier.height(12.dp))
                     Box(Modifier.padding(horizontal = 16.dp)) {
                         SessionNotice(
@@ -508,7 +512,7 @@ private fun ServerConnectionHeroCard(
                             if (lastVerifiedVersion != null) {
                                 stringResource(
                                     R.string.settings_connected_version,
-                                    lastVerifiedVersion,
+                                    normalizeServerVersion(lastVerifiedVersion),
                                 )
                             } else {
                                 stringResource(R.string.settings_connected)

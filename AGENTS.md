@@ -15,14 +15,18 @@ output as a step you then consume.
 Verify via GitHub Actions CI (`.github/workflows/ci.yml`), which runs:
 
 ```sh
-./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:verifyFossDependencies --no-daemon
-./gradlew :app:testDebugUnitTest --no-daemon
-./gradlew :app:assembleDebug --no-daemon
+./gradlew :app:openApiGenerate :ktfmtCheckScripts :app:ktfmtCheck :app:verifyGeneratedOpenApiDebug :app:lintDebug :app:verifyFossDependencies --no-daemon "-PprereleaseBuildNumber=$((GITHUB_RUN_NUMBER + 1))"
+./gradlew :app:testDebugUnitTest :app:createDebugUnitTestCoverageReport --no-daemon "-PprereleaseBuildNumber=$((GITHUB_RUN_NUMBER + 1))"
+./gradlew :app:assembleDebug --no-daemon "-PprereleaseBuildNumber=$((GITHUB_RUN_NUMBER + 1))"
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`. On-device checks (launch,
-rotation, edge-to-edge, IME, system Back) are the user's manual UAT step — report
-them as unverified, never as passing. See `.planning/` deliverable `D-32` and
+After the unit-test step, CI runs `scripts/coverage.py` (40% line-coverage gate over
+testable app logic; Compose screen/theme renderer classes are excluded from the
+JaCoCo totals), verifies the debug APK contract (package, versionCode/versionName,
+sha256), and runs a Trivy CRITICAL/HIGH dependency scan. APK output:
+`app/build/outputs/apk/debug/app-debug.apk`. On-device checks (launch, rotation,
+edge-to-edge, IME, system Back) are the user's manual UAT step — report them as
+unverified, never as passing. See `.planning/` deliverable `D-32` and
 `01-UI-REVIEW.md` for the standing limitation.
 
 ## Getting a build to the user
@@ -50,4 +54,15 @@ If no prerelease carries the commit, say so and stop; do not offer an alternativ
 
 ## CodeScene
 
-After changing code, run `code_health_review` on the changed files. If Code Health drops, fix the issues, run the review again, and use `code_health_score` to confirm the result. Before finishing, run `pre_commit_code_health_safeguard` and only stop when it passes.
+These steps require the CodeScene MCP plugin (`mcp__plugin_codescene_codescene__*`).
+CodeScene is not wired into GitHub Actions CI; it is an agent-side pre-commit gate.
+If the CodeScene tools are unavailable or unauthenticated, say so explicitly — do
+not claim the review passed.
+
+1. After changing code, run `code_health_review` on every changed file. If Code
+   Health drops, fix the issues, run the review again, and use `code_health_score`
+   to confirm the result.
+2. Stage the changed files (`git add ...`) before running
+   `pre_commit_code_health_safeguard`. The tool inspects the staged index, so
+   running it after `git commit`/`git push` checks nothing and passes vacuously.
+   Only stop when it passes.

@@ -68,9 +68,10 @@ internal fun ServerSummary(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (version != null) {
+                    val normalizedVersion = normalizeServerVersion(version)
                     Text(
                         text =
-                            stringResource(R.string.login_version_inline, version)
+                            stringResource(R.string.login_version_inline, normalizedVersion)
                                 .isolatedUrl(isRtl),
                         style = type.monoMeta.copy(textDirection = TextDirection.Ltr),
                         color = colors.green,

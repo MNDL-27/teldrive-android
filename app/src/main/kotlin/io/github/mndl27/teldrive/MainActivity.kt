@@ -15,7 +15,9 @@ import io.github.mndl27.teldrive.core.storage.ThemeMode
 import io.github.mndl27.teldrive.core.storage.UserSettings
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.navigation.TeldriveNavHost
-import kotlinx.coroutines.flow.catch
+import java.io.IOException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.retryWhen
 
 /**
  * The single launcher activity of the application (D-25).
@@ -32,7 +34,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settingsFlow =
                 remember(container) {
-                    container.settingsStore.settings.catch { emit(UserSettings()) }
+                    container.settingsStore.settings.retryWhen { cause, _ ->
+                        if (cause is IOException) {
+                            emit(UserSettings())
+                            delay(1_000L)
+                            true
+                        } else {
+                            false
+                        }
+                    }
                 }
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = UserSettings())
             val systemDark = isSystemInDarkTheme()

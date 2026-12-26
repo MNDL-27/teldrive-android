@@ -117,7 +117,21 @@ jobs:
           report="$(find app/build/reports -name '*.xml' -path '*coverage*' | head -n 1)"
           echo "Using JaCoCo report: $report"
           test -n "$report"
-          python3 scripts/coverage.py --kind jacoco --file "$report" --threshold 40 --name teldrive-android
+          # Compose screen/theme renderers are covered by the APK build and on-device UAT,
+          # not JVM unit tests; keep the coverage gate scoped to testable app logic.
+          python3 scripts/coverage.py --kind jacoco --file "$report" --threshold 40 --name teldrive-android \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/core/ui/OledComponentsKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/core/ui/ServerFlowLayoutKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/core/ui/ServerSummaryKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/core/ui/theme/' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/auth/ComposableSingletons$LoginScreenKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/auth/LoginScreenKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/files/ComposableSingletons$FilesScreenKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/files/FilesScreenKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/settings/ComposableSingletons$SettingsScreenKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/settings/SettingsScreenKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/setup/ComposableSingletons$ServerSetupScreenKt' \
+            --exclude-class-prefix 'io/github/mndl27/teldrive/feature/setup/ServerSetupScreenKt'
 
       - name: Assemble debug APK
         run: |

@@ -68,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -151,7 +152,7 @@ internal fun FilesScreen(
     val noShareAppMessage = stringResource(R.string.files_no_app_to_share)
 
     var actionTargetId by rememberSaveable { mutableStateOf<String?>(null) }
-    var transientNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    val (transientNotice, showTransientNotice) = rememberTransientNotice()
 
     LaunchedEffect(Unit) { model.start() }
     val permissionLauncher =
@@ -161,12 +162,6 @@ internal fun FilesScreen(
     LaunchedEffect(uiState.download) {
         if (uiState.download is DownloadUiState.NeedsPermission) {
             permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        }
-    }
-    LaunchedEffect(transientNotice) {
-        if (transientNotice != null) {
-            delay(4_000)
-            transientNotice = null
         }
     }
 
@@ -189,12 +184,12 @@ internal fun FilesScreen(
         onCancelDownload = model::cancelDownload,
         onOpenDownloaded = { file, mime ->
             if (!openDownloaded(context, file, mime)) {
-                transientNotice = noAppMessage
+                showTransientNotice(noAppMessage)
             }
         },
         onShareDownloaded = { file, mime ->
             if (!shareDownloaded(context, file, mime)) {
-                transientNotice = noShareAppMessage
+                showTransientNotice(noShareAppMessage)
             }
         },
         onRetry = model::retry,
@@ -207,14 +202,16 @@ internal fun FilesScreen(
     val actionEntry = uiState.entries.firstOrNull { it.id == actionTargetId }
     if (actionEntry != null) {
         val colors = TeldriveTheme.colors
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { actionTargetId = null },
+            sheetState = sheetState,
             containerColor = colors.surfaceElevated,
             contentColor = colors.textPrimary,
         ) {
             FileActionSheet(
                 entry = actionEntry,
-                download = uiState.download?.takeIf { it.entryId == actionEntry.id },
+                activeDownload = uiState.download,
                 onDownload = {
                     model.download(actionEntry)
                     actionTargetId = null
@@ -225,13 +222,13 @@ internal fun FilesScreen(
                 },
                 onOpen = { file ->
                     if (!openDownloaded(context, file, actionEntry.mimeType)) {
-                        transientNotice = noAppMessage
+                        showTransientNotice(noAppMessage)
                     }
                     actionTargetId = null
                 },
                 onShare = { file ->
                     if (!shareDownloaded(context, file, actionEntry.mimeType)) {
-                        transientNotice = noShareAppMessage
+                        showTransientNotice(noShareAppMessage)
                     }
                     actionTargetId = null
                 },
@@ -308,12 +305,7 @@ private fun FilesScreenContent(
                         Modifier.fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .semantics { heading() },
-                    style =
-                        if (uiState.breadcrumbs.size > 1) {
-                            type.largeTitle.copy(textDirection = TextDirection.Ltr)
-                        } else {
-                            type.largeTitle
-                        },
+                    style = type.largeTitle,
                     color = colors.textPrimary,
                     maxLines = if (isLargeFontScale) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
@@ -518,7 +510,7 @@ private fun FilesTopUtilityRow(
                     Text(
                         text = parentLabel,
                         modifier = Modifier.clearAndSetSemantics {},
-                        style = type.bodyPrimary.copy(textDirection = TextDirection.Ltr),
+                        style = type.bodyPrimary,
                         color = colors.accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -837,7 +829,7 @@ private fun EntryList(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().announceChanges(),
         ) {
             itemsIndexed(uiState.entries, key = { _, entry -> entry.id }) { index, entry ->
                 val isFirst = index == 0
@@ -860,9 +852,7 @@ private fun EntryList(
                         EntryRow(
                             entry = entry,
                             download = uiState.download?.takeIf { it.entryId == entry.id },
-                            downloadBusy =
-                                uiState.download is DownloadUiState.Running ||
-                                    uiState.download is DownloadUiState.NeedsPermission,
+                            downloadBusy = uiState.download.isInProgress,
                             onOpenFolder = onOpenFolder,
                             onFileTap = onFileTap,
                             onDownload = onDownload,
@@ -982,7 +972,7 @@ private fun EntryRow(
             ) {
                 Text(
                     text = entry.name,
-                    style = type.bodyPrimary.copy(textDirection = TextDirection.Ltr),
+                    style = type.bodyPrimary,
                     color = colors.textPrimary,
                     maxLines = if (isLargeFontScale) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
@@ -990,7 +980,7 @@ private fun EntryRow(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = type.bodySecondary.copy(textDirection = TextDirection.Ltr),
+                        style = type.bodySecondary,
                         color = colors.textSecondary,
                         maxLines = if (isLargeFontScale) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1559,7 +1549,7 @@ private fun SortDirectionMenuItems(
 @Composable
 private fun FileActionSheet(
     entry: DriveEntry,
-    download: DownloadUiState?,
+    activeDownload: DownloadUiState?,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onOpen: (DownloadedFile) -> Unit,
@@ -1588,7 +1578,7 @@ private fun FileActionSheet(
                 EntryKindIcon(entry = entry)
                 Text(
                     text = entry.name,
-                    style = type.titleMedium.copy(textDirection = TextDirection.Ltr),
+                    style = type.titleMedium,
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f).announceChanges(),
                 )
@@ -1607,7 +1597,7 @@ private fun FileActionSheet(
             // request is issued for it (`D-05`).
             FileDetails(entry)
 
-            when (download) {
+            when (val download = activeDownload?.takeIf { it.entryId == entry.id }) {
                 is DownloadUiState.Running -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (download.totalBytes != null && download.totalBytes > 0) {
@@ -1712,6 +1702,7 @@ private fun FileActionSheet(
                     )
                     Button(
                         onClick = onDownload,
+                        enabled = !activeDownload.isInProgress,
                         shape = CircleShape,
                         colors =
                             ButtonDefaults.buttonColors(
@@ -1726,6 +1717,7 @@ private fun FileActionSheet(
                 else -> {
                     Button(
                         onClick = onDownload,
+                        enabled = !activeDownload.isInProgress,
                         shape = CircleShape,
                         colors =
                             ButtonDefaults.buttonColors(
@@ -1751,6 +1743,7 @@ private fun FileActionSheet(
  */
 @Composable
 private fun FileDetails(entry: DriveEntry) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val rows = buildList {
         val kindLabel =
             when (entry.kind) {
@@ -1764,7 +1757,7 @@ private fun FileDetails(entry: DriveEntry) {
             }
         }
         val mimeValue =
-            entry.mimeType?.takeIf { it.isNotBlank() }
+            entry.mimeType?.takeIf { it.isNotBlank() }?.isolatedUrl(isRtl)
                 ?: stringResource(R.string.files_detail_mime_unknown)
         add(stringResource(R.string.files_detail_mime) to mimeValue)
         add(
@@ -1779,7 +1772,9 @@ private fun FileDetails(entry: DriveEntry) {
         }
         entry.parentId
             ?.takeIf { it.isNotBlank() }
-            ?.let { location -> add(stringResource(R.string.files_detail_location) to location) }
+            ?.let { location ->
+                add(stringResource(R.string.files_detail_location) to location.isolatedUrl(isRtl))
+            }
     }
 
     OledGroupedCard(containerColor = TeldriveTheme.colors.surfaceGrouped) {
@@ -1806,7 +1801,7 @@ private fun DetailItem(label: String, value: String) {
             Text(
                 text = value,
                 color = colors.textPrimary,
-                style = type.bodySecondary.copy(textDirection = TextDirection.Ltr),
+                style = type.bodySecondary,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1825,13 +1820,29 @@ private fun DetailItem(label: String, value: String) {
             Text(
                 text = value,
                 color = colors.textPrimary,
-                style = type.bodySecondary.copy(textDirection = TextDirection.Ltr),
+                style = type.bodySecondary,
                 textAlign = TextAlign.End,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+@Composable
+private fun rememberTransientNotice(): Pair<String?, (String) -> Unit> {
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var nonce by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(nonce) {
+        if (message != null) {
+            delay(4_000)
+            message = null
+        }
+    }
+    return message to { text ->
+        message = text
+        nonce += 1
     }
 }
 
@@ -2000,6 +2011,9 @@ private fun sanitizeMimeType(raw: String?): String? {
 
 private const val FALLBACK_MIME = "application/octet-stream"
 private val MIME_TYPE_REGEX = Regex("^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$")
+
+private val DownloadUiState?.isInProgress: Boolean
+    get() = this is DownloadUiState.Running || this is DownloadUiState.NeedsPermission
 
 /** Visual direction marks inside the sort menu; never exposed without a spoken label. */
 private const val SORT_ASCENDING_MARK = "↑"

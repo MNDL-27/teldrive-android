@@ -751,6 +751,20 @@ class FilesViewModelTest {
             assertEquals(1, refreshed.entries.size)
             val retryRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertNull(retryRequest.url.queryParameter("cursor"))
+
+            server.enqueue(MockResponse(code = 500))
+            vm.refresh()
+            vm.awaitState { !it.isRefreshing && it.loadMoreFailure == AuthFailure.NetworkError }
+            checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.retryLoadMore()
+            assertTrue(vm.uiState.value.isRefreshing)
+            assertNull(vm.uiState.value.loadMoreFailure)
+            val footerRetried = vm.awaitState { it.entries.size == 3 && !it.isRefreshing }
+            assertEquals(3, footerRetried.entries.size)
+            val footerRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertNull(footerRequest.url.queryParameter("cursor"))
         }
     }
 
