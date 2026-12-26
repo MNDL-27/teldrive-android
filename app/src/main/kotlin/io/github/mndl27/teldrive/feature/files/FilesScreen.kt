@@ -1840,10 +1840,11 @@ private fun rememberTransientNotice(): Pair<String?, (String) -> Unit> {
             message = null
         }
     }
-    return message to { text ->
-        message = text
-        nonce += 1
-    }
+    return message to
+        { text ->
+            message = text
+            nonce += 1
+        }
 }
 
 private enum class EndpointKind {
