@@ -55,6 +55,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = prereleaseBuildNumber?.let { ".$it-debug" } ?: "-debug"
+            enableUnitTestCoverage = true
         }
         release { isMinifyEnabled = false }
     }
