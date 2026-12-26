@@ -3,6 +3,11 @@ package io.github.mndl27.teldrive.navigation
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,6 +45,7 @@ import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.DownloadsWriterFactory
 import io.github.mndl27.teldrive.core.ui.announceChanges
+import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.di.AppContainer
 import io.github.mndl27.teldrive.feature.auth.LoginScreen
 import io.github.mndl27.teldrive.feature.auth.LoginViewModel
@@ -99,6 +105,42 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
             ),
+        transitionSpec = {
+            (slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.Start,
+                tween(NAV_TRANSITION_MS),
+            ) + fadeIn(tween(NAV_TRANSITION_MS))) togetherWith
+                (slideOutOfContainer(
+                    AnimatedContentTransitionScope.SlideDirection.Start,
+                    tween(NAV_TRANSITION_MS),
+                ) { fullWidth ->
+                    fullWidth / 3
+                } + fadeOut(tween(NAV_FADE_MS)))
+        },
+        popTransitionSpec = {
+            (slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.End,
+                tween(NAV_TRANSITION_MS),
+            ) { fullWidth ->
+                fullWidth / 3
+            } + fadeIn(tween(NAV_FADE_MS))) togetherWith
+                (slideOutOfContainer(
+                    AnimatedContentTransitionScope.SlideDirection.End,
+                    tween(NAV_TRANSITION_MS),
+                ) + fadeOut(tween(NAV_TRANSITION_MS)))
+        },
+        predictivePopTransitionSpec = { _ ->
+            (slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.End,
+                tween(NAV_TRANSITION_MS),
+            ) { fullWidth ->
+                fullWidth / 3
+            } + fadeIn(tween(NAV_FADE_MS))) togetherWith
+                (slideOutOfContainer(
+                    AnimatedContentTransitionScope.SlideDirection.End,
+                    tween(NAV_TRANSITION_MS),
+                ) + fadeOut(tween(NAV_TRANSITION_MS)))
+        },
         entryProvider =
             entryProvider {
                 entry<AppRoute.Setup> { route ->
@@ -209,8 +251,6 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                             model = model,
                             uiState = uiState,
                             serverBaseUrl = files.profile.baseUrl,
-                            lastVerifiedVersion = files.profile.lastVerifiedVersion,
-                            authMethodLabel = stringResource(authMethodLabelRes(files.credential)),
                             onOpenSettings = {
                                 if (backStack.lastOrNull() == AppRoute.Files) {
                                     backStack.add(AppRoute.Settings)
@@ -251,12 +291,20 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                             lastVerifiedVersion = settings.profile.lastVerifiedVersion,
                             authMethodLabel =
                                 stringResource(authMethodLabelRes(settings.credential)),
+                            onBack = {
+                                if (backStack.lastOrNull() == AppRoute.Settings) {
+                                    backStack.removeLastOrNull()
+                                }
+                            },
                         )
                     }
                 }
             },
     )
 }
+
+private const val NAV_TRANSITION_MS = 280
+private const val NAV_FADE_MS = 220
 
 internal fun authMethodLabelRes(credential: Credential): Int =
     when (credential) {
@@ -298,17 +346,25 @@ internal fun reconcileNavigationStack(current: List<NavKey>, state: SessionState
 
 @Composable
 private fun RestoringSession(modifier: Modifier) {
-    Surface(modifier.fillMaxSize()) {
+    Surface(
+        modifier.fillMaxSize(),
+        color = TeldriveTheme.colors.background,
+        contentColor = TeldriveTheme.colors.textPrimary,
+    ) {
         Column(
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator(Modifier.clearAndSetSemantics {})
+            CircularProgressIndicator(
+                modifier = Modifier.clearAndSetSemantics {},
+                color = TeldriveTheme.colors.accent,
+            )
             Text(
                 stringResource(R.string.session_loading),
                 Modifier.announceChanges(),
                 style = MaterialTheme.typography.bodyMedium,
+                color = TeldriveTheme.colors.textSecondary,
             )
         }
     }

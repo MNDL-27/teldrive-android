@@ -9,14 +9,17 @@ import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.core.storage.SettingsStore
 import io.github.mndl27.teldrive.core.storage.ThemeMode
 import io.github.mndl27.teldrive.core.storage.UserSettings
+import io.github.mndl27.teldrive.data.model.AuthResult
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import java.io.IOException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class SettingsConfirmationDialog {
@@ -26,31 +29,32 @@ internal enum class SettingsConfirmationDialog {
 }
 
 internal sealed interface SettingsSessionFeedback {
+    data class SessionActive(val accountLabel: String?) : SettingsSessionFeedback
+
+    data object VerifyFailed : SettingsSessionFeedback
+
     data object StorageFailed : SettingsSessionFeedback
 }
 
 internal data class SettingsUiState(
+    val isVerifyingSession: Boolean = false,
     val isSigningOut: Boolean = false,
     val activeDialog: SettingsConfirmationDialog? = null,
     val feedback: SettingsSessionFeedback? = null,
 ) {
     val isBusy: Boolean
-        get() = isSigningOut
+        get() = isVerifyingSession || isSigningOut
 }
 
 /**
  * State for the Settings screen (D-06/D-08).
  *
- * Exposes the persisted theme preference from [SettingsStore] and the profile the screen was opened
- * for. Sign-out/reset confirmation semantics are copied from the Files ViewModel: the session
- * snapshot (and its profile generation) is taken at confirm time, the server logout is best-effort
- * with an 8-second timeout, and an [IOException] from the local stores surfaces as
- * [SettingsSessionFeedback.StorageFailed] instead of navigating. The session gate in the NavHost
- * routes to Login after sign-out and to server setup after reset, exactly as from Files.
- *
- * Clear-download-records is delegated to [clearDownloadRecordsAction], supplied by the NavHost from
- * the active Files ViewModel (keyed by profile). It only resets in-memory download completion
- * markers; it never deletes files.
+ * Exposes the persisted theme preference from [SettingsStore], session verification from the Server
+ * hero card, and the active profile actions. Sign-out/reset confirmation semantics match the Files
+ * ViewModel: the session snapshot (and its profile generation) is captured at confirm time, server
+ * logout is best-effort with an 8-second timeout, local session clearing runs under
+ * [NonCancellable] so navigating away cannot leave credentials partially cleared, and an
+ * [IOException] surfaces as [SettingsSessionFeedback.StorageFailed].
  */
 internal class SettingsViewModel(
     val profile: ServerProfile,
@@ -100,6 +104,31 @@ internal class SettingsViewModel(
         }
     }
 
+    fun verifySession() {
+        if (state.value.isBusy || state.value.activeDialog != null) return
+        val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+        if (snapshot.credential == null) return
+        state.update { it.copy(isVerifyingSession = true, feedback = null) }
+        viewModelScope.launch(dispatchers.main) {
+            val result =
+                when (profile.apiFamily) {
+                    ServerApiFamily.Modern ->
+                        modernAuthRepository.verifyActiveSession(snapshot.profileGeneration)
+                    ServerApiFamily.Legacy183 -> legacyAuthRepository.verifyActiveSession(snapshot)
+                }
+            val feedback =
+                when (result) {
+                    is AuthResult.Success ->
+                        SettingsSessionFeedback.SessionActive(
+                            result.value.displayName?.takeIf(String::isNotBlank)
+                                ?: result.value.username?.takeIf(String::isNotBlank),
+                        )
+                    is AuthResult.Failure -> SettingsSessionFeedback.VerifyFailed
+                }
+            state.update { it.copy(isVerifyingSession = false, feedback = feedback) }
+        }
+    }
+
     /** Delegates to the active Files ViewModel via the injected action; never touches files. */
     fun clearDownloadRecords() {
         clearDownloadRecordsAction()
@@ -127,28 +156,34 @@ internal class SettingsViewModel(
         // Match Files' sign-out behavior: stop any active transfer before clearing credentials.
         cancelDownloadsAction()
         viewModelScope.launch(dispatchers.main) {
-            try {
-                withTimeoutOrNull(8_000) {
-                    when (profile.apiFamily) {
-                        ServerApiFamily.Modern ->
-                            modernAuthRepository.bestEffortLogout(
-                                credential,
+            withContext(NonCancellable) {
+                try {
+                    withTimeoutOrNull(8_000) {
+                        when (profile.apiFamily) {
+                            ServerApiFamily.Modern ->
+                                modernAuthRepository.bestEffortLogout(
+                                    credential,
+                                    snapshot.profileGeneration,
+                                )
+                            ServerApiFamily.Legacy183 ->
+                                legacyAuthRepository.bestEffortLogout(snapshot)
+                        }
+                    }
+                    when (dialog) {
+                        SettingsConfirmationDialog.SignOut ->
+                            sessionManager.signOut(profile.profileId, snapshot.profileGeneration)
+                        SettingsConfirmationDialog.ResetServer ->
+                            sessionManager.resetServer(
+                                profile.profileId,
                                 snapshot.profileGeneration,
                             )
-                        ServerApiFamily.Legacy183 -> legacyAuthRepository.bestEffortLogout(snapshot)
+                        SettingsConfirmationDialog.ClearDownloadRecords -> Unit
                     }
+                } catch (_: IOException) {
+                    state.update { it.copy(feedback = SettingsSessionFeedback.StorageFailed) }
+                } finally {
+                    state.update { it.copy(isSigningOut = false) }
                 }
-                when (dialog) {
-                    SettingsConfirmationDialog.SignOut ->
-                        sessionManager.signOut(profile.profileId, snapshot.profileGeneration)
-                    SettingsConfirmationDialog.ResetServer ->
-                        sessionManager.resetServer(profile.profileId, snapshot.profileGeneration)
-                    SettingsConfirmationDialog.ClearDownloadRecords -> Unit
-                }
-            } catch (_: IOException) {
-                state.update { it.copy(feedback = SettingsSessionFeedback.StorageFailed) }
-            } finally {
-                state.update { it.copy(isSigningOut = false) }
             }
         }
     }

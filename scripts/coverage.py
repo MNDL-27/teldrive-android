@@ -38,23 +38,53 @@ def cobertura(path):
     return covered, total, per_file
 
 
-def jacoco(path):
-    root = ET.parse(path).getroot()
+def _line_counts(cls):
+    counters = [c for c in cls.findall("counter") if c.get("type") == "LINE"]
+    if not counters:
+        return None
+    hit = sum(int(c.get("covered", "0")) for c in counters)
+    miss = sum(int(c.get("missed", "0")) for c in counters)
+    return hit, miss
+
+
+def _class_name(pkg_name, raw_name):
+    if "/" not in raw_name and pkg_name:
+        return pkg_name + "/" + raw_name
+    return raw_name
+
+
+def _jacoco_classes(root):
+    for pkg in root.findall("package"):
+        pkg_name = pkg.get("name") or ""
+        for cls in pkg.findall("class"):
+            counts = _line_counts(cls)
+            if counts is not None:
+                yield _class_name(pkg_name, cls.get("name") or "?"), counts[0], counts[1]
+
+
+def _root_line_counts(root):
     covered = total = 0
-    per_file = {}
     for counter in root.findall("counter"):
         if counter.get("type") == "LINE":
-            covered += int(counter.get("covered", "0"))
-            total += int(counter.get("covered", "0")) + int(counter.get("missed", "0"))
-    for pkg in root.findall("package"):
-        for cls in pkg.findall("class"):
-            for counter in cls.findall("counter"):
-                if counter.get("type") != "LINE":
-                    continue
-                hit = int(counter.get("covered", "0"))
-                miss = int(counter.get("missed", "0"))
-                name = (pkg.get("name") or "") + "/" + (cls.get("name") or "?")
-                per_file[name] = [hit, hit + miss]
+            hit = int(counter.get("covered", "0"))
+            covered += hit
+            total += hit + int(counter.get("missed", "0"))
+    return covered, total
+
+
+def jacoco(path, exclude_prefixes=()):
+    root = ET.parse(path).getroot()
+    per_file = {}
+    filtered_covered = filtered_total = 0
+    for name, hit, miss in _jacoco_classes(root):
+        per_file[name] = [hit, hit + miss]
+        if exclude_prefixes and any(name.startswith(prefix) for prefix in exclude_prefixes):
+            continue
+        filtered_covered += hit
+        filtered_total += hit + miss
+    if exclude_prefixes:
+        return filtered_covered, filtered_total, per_file
+    covered, total = _root_line_counts(root)
     return covered, total, per_file
 
 
@@ -98,17 +128,48 @@ def python_json(path):
 KINDS = {"cobertura": cobertura, "jacoco": jacoco, "lcov": lcov, "python": python_json}
 
 
-def main(argv=None):
+def read_report(kind, path, exclude_prefixes):
+    if kind == "jacoco":
+        return jacoco(path, exclude_prefixes)
+    if exclude_prefixes:
+        raise ValueError("--exclude-class-prefix requires --kind jacoco")
+    return KINDS[kind](path)
+
+
+def _build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--kind", required=True, choices=sorted(KINDS))
     ap.add_argument("--file", required=True, help="native coverage report path")
     ap.add_argument("--threshold", type=float, required=True, help="minimum line coverage percent")
     ap.add_argument("--name", default="coverage", help="label in summary line")
     ap.add_argument("--worst", type=int, default=10, help="max uncovered files to print")
-    args = ap.parse_args(argv)
+    ap.add_argument(
+        "--exclude-class-prefix",
+        action="append",
+        default=[],
+        metavar="PREFIX",
+        help="JaCoCo only: exclude classes whose slash-separated name starts with PREFIX "
+        "(repeatable; totals come from the remaining per-class counters)",
+    )
+    return ap
+
+
+def _print_worst(per_file, worst):
+    uncovered = [
+        (name, hit, all_lines)
+        for name, (hit, all_lines) in per_file.items()
+        if all_lines > hit
+    ]
+    uncovered.sort(key=lambda row: row[2] - row[1], reverse=True)
+    for name, hit, all_lines in uncovered[:worst]:
+        print(f"    {name}: {all_lines - hit} uncovered lines ({hit}/{all_lines})")
+
+
+def main(argv=None):
+    args = _build_parser().parse_args(argv)
 
     try:
-        covered, total, per_file = KINDS[args.kind](args.file)
+        covered, total, per_file = read_report(args.kind, args.file, args.exclude_class_prefix)
     except (OSError, ET.ParseError, ValueError, KeyError) as exc:
         print(f"FAIL {args.name}: cannot read {args.file}: {exc}")
         return 1
@@ -121,11 +182,7 @@ def main(argv=None):
     print(f"{'PASS' if ok else 'FAIL'} {args.name}: {pct:.2f}% line coverage "
           f"({covered}/{total}) against {args.threshold:g}%")
     if not ok:
-        worst = sorted(
-            ((name, hit, all_lines) for name, (hit, all_lines) in per_file.items() if all_lines > hit),
-            key=lambda row: (row[2] - row[1]), reverse=True)[:args.worst]
-        for name, hit, all_lines in worst:
-            print(f"    {name}: {all_lines - hit} uncovered lines ({hit}/{all_lines})")
+        _print_worst(per_file, args.worst)
     return 0 if ok else 1
 
 

@@ -6,37 +6,62 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * The application theme (D-25).
+ * Application theme combining OLED Dark (`#000000` / `#161618`) and iOS Grouped Light (`#F2F2F7` /
+ * `#FFFFFF`) surfaces with optional Android 12+ Dynamic Color accent overrides.
  *
- * On Android 12+ (`Build.VERSION_CODES.S`) and above, the wallpaper-derived Dynamic Color scheme is
- * used when [dynamicColor] is enabled. Everywhere else — and whenever Dynamic Color is turned off,
- * as it is in the Compose previews — the Teldrive cloud-blue/teal fallback palette from
- * [LightColorScheme] / [DarkColorScheme] is used instead.
- *
- * [darkTheme] follows the system setting by default, so the app follows the device's light/dark
- * preference without any extra plumbing.
- *
- * The launch window keeps the platform `@style/Theme.Teldrive`; this composable owns everything
- * that is rendered once the Activity's content is set.
+ * When [dynamicColor] is enabled on Android 12+, OLED / Grouped surface hierarchy stays intact
+ * while primary accent highlights adapt to the system wallpaper accent.
  */
+object TeldriveTheme {
+    val colors: TeldriveColors
+        @Composable @ReadOnlyComposable get() = LocalTeldriveColors.current
+
+    val typography: TeldriveTextStyles
+        @Composable @ReadOnlyComposable get() = LocalTeldriveTypography.current
+}
+
 @Composable
 fun TeldriveTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme =
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val context = LocalContext.current
+    val baseColors = if (darkTheme) OledTeldriveColors else LightTeldriveColors
+    val baseScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+
+    val (colorScheme, teldriveColors) =
+        if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val context = LocalContext.current
+            val dynamic =
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-            darkTheme -> DarkColorScheme
-            else -> LightColorScheme
+            baseScheme.copy(
+                primary = dynamic.primary,
+                onPrimary = dynamic.onPrimary,
+                primaryContainer = dynamic.primaryContainer,
+                onPrimaryContainer = dynamic.onPrimaryContainer,
+                inversePrimary = dynamic.inversePrimary,
+            ) to
+                baseColors.copy(
+                    accent = dynamic.primary,
+                    accentOnElevated = dynamic.primary,
+                    accentFill = dynamic.primary,
+                    onAccent = dynamic.onPrimary,
+                    filterSelectedBg = dynamic.primary,
+                    filterSelectedFg = dynamic.onPrimary,
+                )
+        } else {
+            baseScheme to baseColors
         }
 
-    MaterialTheme(colorScheme = colorScheme, typography = TeldriveTypography, content = content)
+    CompositionLocalProvider(
+        LocalTeldriveColors provides teldriveColors,
+        LocalTeldriveTypography provides TeldriveTextScale,
+    ) {
+        MaterialTheme(colorScheme = colorScheme, typography = TeldriveTypography, content = content)
+    }
 }

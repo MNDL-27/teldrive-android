@@ -26,11 +26,13 @@ import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
 import java.io.IOException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class FilesConfirmationDialog {
@@ -133,7 +135,7 @@ internal class FilesViewModel(
     private var lastFailureWasRefresh = false
     private var nextPageToken: String? = null
     // The Legacy server identifies the root listing's children by this folder id.
-    // Learned from entries' parentId so root ThisFolder searches don't use the
+    // Learned from unfiltered root entries' parentId so root ThisFolder searches don't use the
     // literal root row's `nil` parent (which returns no matches for real text).
     private var rootFolderId: String? = null
     private var loadGeneration = 0
@@ -156,11 +158,23 @@ internal class FilesViewModel(
      * request, and that request replaces the previous listing instead of extending it (`D-03`).
      */
     fun onSearchChanged(text: String) {
+        if (text == state.value.query.search) return
         val generation = ++queryGeneration
         dropInFlightListing()
-        // The listing is marked as loading right away: the request itself is debounced, but the
-        // previous page must not look like a finished, filtered result in the meantime.
-        state.update { it.copy(query = it.query.copy(search = text), isLoading = true) }
+        nextPageToken = null
+        lastFailureWasRefresh = false
+        // Reset pagination/error/entries right away so stale results or cursors cannot mix across
+        // queries while the debounce timer is pending.
+        state.update {
+            it.copy(
+                query = it.query.copy(search = text),
+                entries = emptyList(),
+                isLoading = true,
+                endReached = false,
+                loadFailure = null,
+                loadMoreFailure = null,
+            )
+        }
         searchDebounceJob?.cancel()
         searchDebounceJob =
             viewModelScope.launch(dispatchers.main) {
@@ -193,6 +207,12 @@ internal class FilesViewModel(
         }
     }
 
+    /** Clears all active category filters (`All` pill) and restarts at page 1. */
+    fun clearCategories() {
+        if (state.value.query.categories.isEmpty()) return
+        applyQueryChange { it.copy(categories = emptySet()) }
+    }
+
     /**
      * Applies a query change that restarts the listing at page 1 immediately.
      *
@@ -204,8 +224,17 @@ internal class FilesViewModel(
         searchDebounceJob?.cancel()
         searchDebounceJob = null
         dropInFlightListing()
-        state.update { it.copy(query = transform(it.query)) }
         nextPageToken = null
+        lastFailureWasRefresh = false
+        state.update {
+            it.copy(
+                query = transform(it.query),
+                entries = emptyList(),
+                endReached = false,
+                loadFailure = null,
+                loadMoreFailure = null,
+            )
+        }
         loadCurrentPage(append = false, isRefresh = false)
     }
 
@@ -283,6 +312,11 @@ internal class FilesViewModel(
     }
 
     fun retryLoadMore() {
+        if (lastFailureWasRefresh) {
+            state.update { it.copy(loadMoreFailure = null) }
+            refresh()
+            return
+        }
         if (state.value.loadMoreFailure == null) return
         state.update { it.copy(loadMoreFailure = null) }
         loadCurrentPage(append = true, isRefresh = false)
@@ -419,6 +453,12 @@ internal class FilesViewModel(
         val folderId = current.breadcrumbs.lastOrNull()?.id
         val token = if (append) nextPageToken else null
         val query = current.query
+        val needsLegacyRootFolderId =
+            profile.apiFamily == ServerApiFamily.Legacy183 &&
+                folderId == null &&
+                query.scope == SearchScope.ThisFolder &&
+                query.search.isNotBlank() &&
+                rootFolderId == null
         val effectiveFolderId =
             if (
                 profile.apiFamily == ServerApiFamily.Legacy183 &&
@@ -430,6 +470,10 @@ internal class FilesViewModel(
             } else {
                 folderId
             }
+        // Only learn rootFolderId from an unfiltered root listing so WholeDrive searches or
+        // deep category queries never overwrite it with a nested subfolder's parentId.
+        val canLearnRootFolderId =
+            folderId == null && query.search.isBlank() && query.categories.isEmpty()
         val generation = ++loadGeneration
         state.update {
             when {
@@ -439,28 +483,48 @@ internal class FilesViewModel(
             }
         }
         viewModelScope.launch(dispatchers.main) {
+            val requestFolderId =
+                if (needsLegacyRootFolderId) {
+                    val rootResult =
+                        fileRepository.listFolder(
+                            folderId = null,
+                            pageToken = null,
+                            query = FolderQuery(),
+                            profileGeneration = snapshot.profileGeneration,
+                        )
+                    if (generation != loadGeneration) return@launch
+                    when (rootResult) {
+                        is AuthResult.Success -> {
+                            learnRootFolderId(rootResult.value)
+                            rootFolderId
+                        }
+                        is AuthResult.Failure -> {
+                            onPageFailed(rootResult.failure, append, isRefresh)
+                            return@launch
+                        }
+                    }
+                } else {
+                    effectiveFolderId
+                }
             val result =
                 fileRepository.listFolder(
-                    folderId = effectiveFolderId,
+                    folderId = requestFolderId,
                     pageToken = token,
                     query = query,
                     profileGeneration = snapshot.profileGeneration,
                 )
             if (generation != loadGeneration) return@launch
             when (result) {
-                is AuthResult.Success -> onPageLoaded(result.value, append)
-                is AuthResult.Failure -> onPageFailed(result.failure, append)
+                is AuthResult.Success -> onPageLoaded(result.value, append, canLearnRootFolderId)
+                is AuthResult.Failure -> onPageFailed(result.failure, append, isRefresh)
             }
         }
     }
 
-    private fun onPageLoaded(page: FilePage, append: Boolean) {
+    private fun onPageLoaded(page: FilePage, append: Boolean, canLearnRootFolderId: Boolean) {
         lastFailureWasRefresh = false
-        if (state.value.breadcrumbs.size == 1) {
-            rootFolderId =
-                page.entries.firstNotNullOfOrNull { entry ->
-                    entry.parentId?.takeIf { it.isNotBlank() }
-                } ?: rootFolderId
+        if (canLearnRootFolderId && state.value.breadcrumbs.size == 1) {
+            learnRootFolderId(page)
         }
         nextPageToken = page.nextPageToken
         state.update {
@@ -478,10 +542,17 @@ internal class FilesViewModel(
         }
     }
 
-    private fun onPageFailed(failure: AuthFailure, append: Boolean) {
-        lastFailureWasRefresh = !append && state.value.entries.isNotEmpty()
+    private fun learnRootFolderId(page: FilePage) {
+        rootFolderId =
+            page.entries.firstNotNullOfOrNull { entry ->
+                entry.parentId?.takeIf { it.isNotBlank() }
+            } ?: rootFolderId
+    }
+
+    private fun onPageFailed(failure: AuthFailure, append: Boolean, isRefresh: Boolean) {
+        lastFailureWasRefresh = isRefresh && state.value.entries.isNotEmpty()
         state.update {
-            val firstPageFailure = !append && it.entries.isEmpty()
+            val firstPageFailure = !append && (!isRefresh || it.entries.isEmpty())
             it.copy(
                 isLoading = false,
                 isRefreshing = false,
@@ -533,27 +604,33 @@ internal class FilesViewModel(
         cancelDownload()
         state.update { it.copy(activeDialog = null, isSigningOut = true, feedback = null) }
         viewModelScope.launch(dispatchers.main) {
-            try {
-                withTimeoutOrNull(8_000) {
-                    when (profile.apiFamily) {
-                        ServerApiFamily.Modern ->
-                            modernAuthRepository.bestEffortLogout(
-                                credential,
+            withContext(NonCancellable) {
+                try {
+                    withTimeoutOrNull(8_000) {
+                        when (profile.apiFamily) {
+                            ServerApiFamily.Modern ->
+                                modernAuthRepository.bestEffortLogout(
+                                    credential,
+                                    snapshot.profileGeneration,
+                                )
+                            ServerApiFamily.Legacy183 ->
+                                legacyAuthRepository.bestEffortLogout(snapshot)
+                        }
+                    }
+                    when (dialog) {
+                        FilesConfirmationDialog.SignOut ->
+                            sessionManager.signOut(profile.profileId, snapshot.profileGeneration)
+                        FilesConfirmationDialog.ResetServer ->
+                            sessionManager.resetServer(
+                                profile.profileId,
                                 snapshot.profileGeneration,
                             )
-                        ServerApiFamily.Legacy183 -> legacyAuthRepository.bestEffortLogout(snapshot)
                     }
+                } catch (_: IOException) {
+                    state.update { it.copy(feedback = FilesSessionFeedback.StorageFailed) }
+                } finally {
+                    state.update { it.copy(isSigningOut = false) }
                 }
-                when (dialog) {
-                    FilesConfirmationDialog.SignOut ->
-                        sessionManager.signOut(profile.profileId, snapshot.profileGeneration)
-                    FilesConfirmationDialog.ResetServer ->
-                        sessionManager.resetServer(profile.profileId, snapshot.profileGeneration)
-                }
-            } catch (_: IOException) {
-                state.update { it.copy(feedback = FilesSessionFeedback.StorageFailed) }
-            } finally {
-                state.update { it.copy(isSigningOut = false) }
             }
         }
     }
